@@ -1,0 +1,152 @@
+MAWAQIT — PHASE 3 REPORT
+=========================
+Date completed : 2026-05-21
+Status         : COMPLETE — 26/26 tests pass (1 ignored: audio, no device in Replit)
+                 cargo build --workspace passes.
+                 Display-dependent tests pass (DISPLAY is set in Replit sandbox).
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+WHAT WAS BUILT
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+crates/overlay/Cargo.toml
+  New deps: x11rb 0.13 (all extensions), slint 1 (renderer-software),
+            image 0.24, rmp-serde (workspace), tracing 0.1,
+            tracing-subscriber 0.3, tokio (workspace), anyhow (workspace)
+  New build-dep: slint-build 1
+
+crates/overlay/build.rs
+  slint_build::compile("ui/overlay.slint") — generates Rust bindings
+
+crates/overlay/ui/overlay.slint  — OverlayRoot component
+  inherits Window { no-frame: true; always-on-top: true; background: transparent }
+  in property <image> background-image
+  in property <string> mode-label (default "overlay")
+  in property <bool> locked (default true)
+  callback dismiss()
+  FocusScope key-handler: Escape triggers dismiss() when !locked
+
+crates/overlay/src/x11.rs  — OverlayWindow
+  new() — connects to X11, queries screen dimensions, creates override-redirect
+           borderless window, sets _NET_WM_WINDOW_TYPE_SPLASH, maps + raises
+  grab_input() — GrabKeyboard + GrabPointer on overlay window;
+                 retries up to 5× with 100ms sleep on AlreadyGrabbed
+  ungrab_input() — UngrabKeyboard + UngrabPointer
+  screenshot_root() — XGetImage ZPixmap on root window → RgbaImage (BGRA→RGBA)
+  dimensions() → (u32, u32)
+  capture_desktop() — free function; opens a temporary X11 connection for
+                       pre-overlay screenshot (used in main before window maps)
+  Drop impl — ungrab, unmap, destroy window
+
+crates/overlay/src/blur.rs  — box_blur()
+  Two-pass box blur: blur_horizontal() then blur_vertical()
+  Each pass: sliding-window averaging with clamped boundary (replication padding)
+  No external blur crates — pure Rust
+  Default radius for overlay background: 12
+
+crates/overlay/src/slint_renderer.rs  — SlintOverlay
+  new(bg_image, mode, locked) — creates OverlayRoot, converts RgbaImage to
+    slint::SharedPixelBuffer<Rgba8Pixel>, sets background-image / mode-label / locked
+    Wires dismiss callback: hides window + slint::quit_event_loop()
+  dismiss_trigger() → Fn() + Send + Clone + 'static
+    Returns a closure that calls slint::invoke_from_event_loop(invoke_dismiss)
+    Used by the auto-dismiss timer task without borrowing SlintOverlay
+  run(self) — window.show() then slint::run_event_loop() (blocks current thread)
+
+crates/overlay/src/ipc_client.rs  — OverlayIpcClient
+  connect() — connects to $XDG_RUNTIME_DIR/mawaqit.sock (fallback /tmp/)
+  wait_for_trigger() — reads IpcMessage stream until OverlayTrigger event;
+    populates OverlayTriggerPayload:
+      locked        = true for Jamah, false otherwise
+      duration_secs = 600/20/300/60 for Jamah/Eyecare/Zikr/Reminder
+  send_dismissed() — sends DaemonCommand::DismissOverlay (length-prefixed
+                     MessagePack framing, same as daemon IPC server)
+
+  OverlayTriggerPayload { profile_id, mode, locked, duration_seconds }
+
+crates/overlay/src/main.rs  — Entry point
+  #[tokio::main] with tracing_subscriber (EnvFilter)
+  Flow:
+    1. OverlayIpcClient::connect()
+    2. wait_for_trigger() — blocks until daemon fires OverlayTrigger
+    3. capture_desktop() — screenshot root before overlay maps
+    4. box_blur(&screenshot, 12)
+    5. OverlayWindow::new() — maps override-redirect window
+    6. overlay_win.grab_input()
+    7. SlintOverlay::new(blurred, mode, locked)
+    8. If locked: tokio::spawn timer → dismiss_trigger() after duration_seconds
+    9. slint_overlay.run() — blocks until Esc (unlocked) or timer fires
+    10. overlay_win.ungrab_input() + client.send_dismissed() + exit
+
+crates/overlay/src/tests.rs  — 4 unit tests
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+TEST RESULTS  (cargo test --workspace)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+26 passed, 0 failed, 1 ignored
+  (ignored: audio_play_stop — no ALSA device in Replit — from Phase 2)
+
+New overlay tests (crates/overlay):
+  box_blur_preserves_dimensions       ✓
+    RgbaImage(100×100) → box_blur(r=5) → assert dimensions == (100, 100)
+
+  box_blur_darkens_white              ✓
+    White 50×50 image with black 1px border → box_blur(r=3)
+    Center pixel R > 200 (still near white — blur only affects edges)
+
+  overlay_window_creates_without_panic ✓
+    DISPLAY set → OverlayWindow::new() succeeds → dimensions > 0
+
+  grab_and_ungrab                      ✓
+    DISPLAY set → new() → grab_input() → ungrab_input() — no error
+
+Retained from Phase 2 (daemon, 3 tests + 1 ignored): all pass
+Retained from Phase 1 (shared, 19 tests): all pass
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+KEY DESIGN DECISIONS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+screenshot before window maps — capture_desktop() opens a temporary X11
+  connection and calls get_image on the root before OverlayWindow::new()
+  maps the overlay. This gives a clean desktop capture with no overlay visible.
+
+Two-window architecture — OverlayWindow (x11rb, override-redirect) holds the
+  input grab; SlintOverlay (Slint's own window, no-frame + always-on-top) renders
+  the UI. The grab prevents other apps from receiving keyboard/pointer events
+  during Jamah; Slint's FocusScope handles Escape for unlocked modes.
+
+Auto-dismiss via slint::invoke_from_event_loop — tokio spawns a timer task on
+  the multi-threaded runtime; when it fires, invoke_from_event_loop delivers
+  invoke_dismiss() to the Slint event loop thread without blocking tokio.
+
+Locked/duration defaults derived from mode — Jamah locked=true (600s),
+  Eyecare locked=false (20s), Zikr (300s), Reminder (60s). Real per-profile
+  configuration will arrive in Phase 7 (overlay dispatcher).
+
+BGRA→RGBA conversion — X11 ZPixmap on little-endian stores pixels as B G R X.
+  screenshot_via_conn() swaps channels: RGBA[r]=data[off+2], [g]=data[off+1],
+  [b]=data[off+0], [a]=255.
+
+Dependency pin — smol_str downgraded to 0.3.2 and typed-index-collections to
+  3.2.0 so the workspace compiles under rustc 1.88 (stable in Replit). Both
+  are indirect Slint dependencies; no functional impact.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+KEY FILES CREATED / MODIFIED THIS PHASE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+mawaqit/crates/overlay/Cargo.toml          — full deps (was stub)
+mawaqit/crates/overlay/build.rs            — slint_build compile step (new)
+mawaqit/crates/overlay/ui/overlay.slint    — Slint OverlayRoot component (new)
+mawaqit/crates/overlay/src/x11.rs          — OverlayWindow + capture_desktop (new)
+mawaqit/crates/overlay/src/blur.rs         — box_blur two-pass (new)
+mawaqit/crates/overlay/src/slint_renderer.rs — SlintOverlay (new)
+mawaqit/crates/overlay/src/ipc_client.rs   — OverlayIpcClient (new)
+mawaqit/crates/overlay/src/main.rs         — full entry point (was 3-line stub)
+mawaqit/crates/overlay/src/tests.rs        — 4 tests (new)
+mawaqit/Cargo.lock                         — smol_str 0.3.2, typed-index-collections 3.2.0
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Phase 3 complete. Ready for Phase 4.
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━

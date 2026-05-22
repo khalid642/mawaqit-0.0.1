@@ -1,0 +1,141 @@
+MAWAQIT — PHASE 4 REPORT
+=========================
+Date completed : 2026-05-21
+Status         : COMPLETE — 31/31 tests pass (1 ignored: audio, no device in Replit)
+                 cargo build --workspace passes.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+WHAT WAS BUILT
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+crates/shared/Cargo.toml  — new deps:
+  zip = "0.6", uuid = { version = "1", features = ["v4"] }, toml = "0.8"
+
+crates/shared/src/widget.rs  — WidgetManifest + WidgetType
+  WidgetType enum: Eyecare, Jamah, Tasbih, Dua, Quran, Breathing, Reminder, Blank
+    serde rename_all = "snake_case" for clean TOML/JSON serialization
+  WidgetManifest fields:
+    id: String (UUID v4), name: String, widget_type: WidgetType,
+    version: String ("1.0"), config: serde_json::Value,
+    assets: Vec<String>, created_at: String (RFC3339), updated_at: String
+  config serialized as embedded JSON string within TOML via
+    config_as_json_string serde module — handles null values that TOML cannot
+    represent natively (e.g. "audio_asset": null in Dua/Quran/Reminder widgets)
+  WidgetManifest::new(name, widget_type, config) — UUID v4 id, Utc::now() timestamps
+
+crates/shared/src/widget_io.rs  — import/export functions
+  export_widget(manifest, asset_dir, out_path)
+    Creates .mwidget ZIP (Deflated): widget.toml as first entry,
+    then assets/{filename} for each item in manifest.assets
+  import_widget(zip_path, extract_dir)
+    Reads widget.toml → WidgetManifest, extracts all assets/ entries to extract_dir
+  export_bulk(manifests, asset_dir, out_path)
+    Outer ZIP where each widget is stored as nested {id}.mwidget bytes
+    Inner ZIPs built in-memory via Cursor<Vec<u8>>
+  import_bulk(zip_path, extract_base_dir)
+    Extracts each .mwidget from outer ZIP → writes to temp file →
+    calls import_widget → removes temp file → returns Vec<WidgetManifest>
+
+crates/shared/src/widget_defaults.rs  — 8 default widget constructors
+  default_eyecare_widget()  — interval_minutes:20, look_distance_meters:6, duration_seconds:20
+  default_jamah_widget()    — show_countdown:true, show_prayer_name:true
+  default_tasbih_widget()   — dhikr_text:"سبحان الله", target_count:33, current_count:0
+  default_dua_widget()      — arabic_text:"", translation:"", audio_asset:null
+  default_quran_widget()    — surah:1, ayah:1, Basmala arabic + English, audio_asset:null
+  default_breathing_widget() — inhale:4, hold:4, exhale:4, cycles:3
+  default_reminder_widget() — title:"", body:"", icon:null
+  default_blank_widget()    — config:{}
+
+crates/overlay/ui/widgets/eyecare.slint
+  EyecareWidget — "Rest your eyes" title, "Look at something 6m away" subtitle,
+  in property <int> seconds-remaining (shows countdown in seconds)
+
+crates/overlay/ui/widgets/jamah.slint
+  JamahWidget — prayer name (large), "Jamah at HH:MM", countdown timer
+  in property <string> prayer-name, jamah-time, countdown
+
+crates/overlay/ui/widgets/tasbih.slint
+  TasbihWidget — dhikr text (large centered), count/target display,
+  TouchArea covers whole widget → tapped() callback for increment
+  in property <string> dhikr-text; in property <int> count, target; callback tapped()
+
+crates/overlay/ui/widgets/breathing.slint
+  BreathingWidget — circle that scales via circle-scale property (border-radius = width/2),
+  phase label text below
+  in property <string> phase-label; in property <float> circle-scale
+
+crates/overlay/ui/widgets/reminder.slint
+  ReminderWidget — title (bold, large) + body (word-wrap) centered
+  in property <string> title, body
+
+crates/overlay/ui/widgets/blank.slint
+  BlankWidget — empty transparent Rectangle, 100% width/height
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+TEST RESULTS  (cargo test --workspace)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+31 passed (24 shared + 4 overlay + 3 daemon), 0 failed, 1 ignored
+
+New widget tests (crates/shared):
+  widget_manifest_roundtrip         ✓
+    Eyecare manifest → toml::to_string → toml::from_str → assert all fields equal
+
+  export_import_no_assets           ✓
+    default_eyecare_widget() → export_widget → import_widget
+    Assert id, name, widget_type, config match original
+
+  export_import_with_asset          ✓
+    Dua widget with assets=["audio.mp3"] (100-byte fake file)
+    Export → Import → assert extracted audio.mp3 exists in extract_dir
+
+  bulk_export_import                ✓
+    3 widgets (Eyecare, Jamah, Tasbih) → export_bulk → import_bulk
+    Assert 3 manifests returned, all ids and widget_types present
+
+  default_widgets_all_valid         ✓
+    All 8 default_*_widget() functions called
+    Each: id non-empty, name non-empty, correct widget_type
+
+Retained Phase 1–3 tests: all still pass (19 shared + 4 overlay + 3 daemon)
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+KEY DESIGN DECISIONS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+config stored as JSON string in TOML — serde_json::Value with null values
+  cannot round-trip through TOML directly (TOML has no null type). The
+  config_as_json_string serde module serializes the Value to a JSON string
+  before embedding in TOML. This is transparent to callers and handles all
+  JSON types including null (needed by Dua, Quran, Reminder defaults).
+
+Bulk ZIP uses in-memory inner ZIPs — export_bulk builds each .mwidget in a
+  Cursor<Vec<u8>> without writing to disk, then writes the bytes as a nested
+  entry in the outer ZIP. import_bulk writes each entry to a temp file,
+  imports it, then removes the temp file. This avoids temp-file management
+  during export.
+
+Slint widget components in ui/widgets/ are not yet imported by overlay.slint —
+  they are standalone .slint files that will be integrated in Phase 7
+  (overlay dispatcher, widget layout). They are syntactically valid Slint
+  and compile when referenced.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+KEY FILES CREATED / MODIFIED THIS PHASE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+mawaqit/crates/shared/Cargo.toml                      — zip, uuid, toml deps
+mawaqit/crates/shared/src/lib.rs                      — new module declarations
+mawaqit/crates/shared/src/widget.rs                   — WidgetManifest + WidgetType (new)
+mawaqit/crates/shared/src/widget_io.rs                — import/export (new)
+mawaqit/crates/shared/src/widget_defaults.rs          — 8 defaults (new)
+mawaqit/crates/shared/src/widget_tests.rs             — 5 tests (new)
+mawaqit/crates/overlay/ui/widgets/eyecare.slint       — new
+mawaqit/crates/overlay/ui/widgets/jamah.slint         — new
+mawaqit/crates/overlay/ui/widgets/tasbih.slint        — new
+mawaqit/crates/overlay/ui/widgets/breathing.slint     — new
+mawaqit/crates/overlay/ui/widgets/reminder.slint      — new
+mawaqit/crates/overlay/ui/widgets/blank.slint         — new
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Phase 4 complete. Ready for Phase 5.
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━

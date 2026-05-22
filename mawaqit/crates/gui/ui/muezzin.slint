@@ -1,0 +1,257 @@
+import { Button, CheckBox, ScrollView } from "std-widgets.slint";
+
+component PrayerMuezzinRow inherits Rectangle {
+    in property <string> prayer-label;
+    in-out property <bool> adhan-enabled: true;
+    in-out property <bool> iqamah-enabled: true;
+    in-out property <int> adhan-offset: 0;
+    in-out property <int> iqamah-offset: 20;
+    in-out property <string> adhan-path: "";
+    in-out property <string> iqamah-path: "";
+    callback save();
+    callback preview-adhan();
+    callback preview-iqamah();
+
+    background: #1e1e3a;
+    border-radius: 8px;
+
+    VerticalLayout {
+        padding: 12px;
+        spacing: 8px;
+
+        Text {
+            text: prayer-label;
+            color: #c9a84c;
+            font-size: 14px;
+            font-weight: 700;
+        }
+
+        HorizontalLayout {
+            spacing: 24px;
+
+            CheckBox {
+                text: "Adhan";
+                checked <=> adhan-enabled;
+            }
+
+            CheckBox {
+                text: "Iqamah";
+                checked <=> iqamah-enabled;
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 16px;
+            alignment: start;
+
+            VerticalLayout {
+                spacing: 4px;
+                width: 180px;
+                Text { text: "Adhan offset (min)"; color: #8888aa; font-size: 11px; }
+                HorizontalLayout {
+                    spacing: 6px;
+                    alignment: start;
+                    Button {
+                        text: "-";
+                        width: 28px;
+                        height: 28px;
+                        clicked => { adhan-offset = adhan-offset > -60 ? adhan-offset - 1 : -60; }
+                    }
+                    Text {
+                        text: adhan-offset;
+                        color: #ffffff;
+                        font-size: 13px;
+                        width: 36px;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    Button {
+                        text: "+";
+                        width: 28px;
+                        height: 28px;
+                        clicked => { adhan-offset = adhan-offset < 60 ? adhan-offset + 1 : 60; }
+                    }
+                }
+            }
+
+            VerticalLayout {
+                spacing: 4px;
+                width: 180px;
+                Text { text: "Iqamah offset (min)"; color: #8888aa; font-size: 11px; }
+                HorizontalLayout {
+                    spacing: 6px;
+                    alignment: start;
+                    Button {
+                        text: "-";
+                        width: 28px;
+                        height: 28px;
+                        clicked => { iqamah-offset = iqamah-offset > 0 ? iqamah-offset - 1 : 0; }
+                    }
+                    Text {
+                        text: iqamah-offset;
+                        color: #ffffff;
+                        font-size: 13px;
+                        width: 36px;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    Button {
+                        text: "+";
+                        width: 28px;
+                        height: 28px;
+                        clicked => { iqamah-offset = iqamah-offset < 60 ? iqamah-offset + 1 : 60; }
+                    }
+                }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 10px;
+            alignment: start;
+
+            VerticalLayout {
+                spacing: 4px;
+                Text { text: "Adhan audio path"; color: #8888aa; font-size: 11px; }
+                HorizontalLayout {
+                    spacing: 6px;
+                    Text {
+                        text: adhan-path == "" ? "(none)" : adhan-path;
+                        color: #ccccdd;
+                        font-size: 12px;
+                        vertical-alignment: center;
+                        width: 200px;
+                        overflow: elide;
+                    }
+                    Button {
+                        text: "Preview";
+                        height: 26px;
+                        clicked => { root.preview-adhan(); }
+                    }
+                }
+            }
+
+            VerticalLayout {
+                spacing: 4px;
+                Text { text: "Iqamah audio path"; color: #8888aa; font-size: 11px; }
+                HorizontalLayout {
+                    spacing: 6px;
+                    Text {
+                        text: iqamah-path == "" ? "(none)" : iqamah-path;
+                        color: #ccccdd;
+                        font-size: 12px;
+                        vertical-alignment: center;
+                        width: 200px;
+                        overflow: elide;
+                    }
+                    Button {
+                        text: "Preview";
+                        height: 26px;
+                        clicked => { root.preview-iqamah(); }
+                    }
+                }
+            }
+        }
+
+        Button {
+            text: "Save";
+            height: 30px;
+            clicked => { root.save(); }
+        }
+    }
+}
+
+export component MuezzinPage inherits Rectangle {
+    background: #1a1a2e;
+
+    callback save-muezzin(string, bool, bool, int, int, string, string);
+    callback preview-muezzin-audio(string);
+
+    property <string> fajr-adhan-path: "";
+    property <string> fajr-iqamah-path: "";
+    property <string> dhuhr-adhan-path: "";
+    property <string> dhuhr-iqamah-path: "";
+    property <string> asr-adhan-path: "";
+    property <string> asr-iqamah-path: "";
+    property <string> maghrib-adhan-path: "";
+    property <string> maghrib-iqamah-path: "";
+    property <string> isha-adhan-path: "";
+    property <string> isha-iqamah-path: "";
+
+    ScrollView {
+        width: 100%;
+        height: 100%;
+
+        VerticalLayout {
+            padding: 24px;
+            spacing: 12px;
+            alignment: start;
+
+            Text {
+                text: "Muezzin Settings";
+                color: #c9a84c;
+                font-size: 20px;
+                font-weight: 700;
+            }
+
+            PrayerMuezzinRow {
+                prayer-label: "Fajr";
+                adhan-path <=> fajr-adhan-path;
+                iqamah-path <=> fajr-iqamah-path;
+                save => {
+                    root.save-muezzin("Fajr", self.adhan-enabled, self.iqamah-enabled,
+                        self.adhan-offset, self.iqamah-offset, self.adhan-path, self.iqamah-path);
+                }
+                preview-adhan => { root.preview-muezzin-audio(self.adhan-path); }
+                preview-iqamah => { root.preview-muezzin-audio(self.iqamah-path); }
+            }
+
+            PrayerMuezzinRow {
+                prayer-label: "Dhuhr";
+                adhan-path <=> dhuhr-adhan-path;
+                iqamah-path <=> dhuhr-iqamah-path;
+                save => {
+                    root.save-muezzin("Dhuhr", self.adhan-enabled, self.iqamah-enabled,
+                        self.adhan-offset, self.iqamah-offset, self.adhan-path, self.iqamah-path);
+                }
+                preview-adhan => { root.preview-muezzin-audio(self.adhan-path); }
+                preview-iqamah => { root.preview-muezzin-audio(self.iqamah-path); }
+            }
+
+            PrayerMuezzinRow {
+                prayer-label: "Asr";
+                adhan-path <=> asr-adhan-path;
+                iqamah-path <=> asr-iqamah-path;
+                save => {
+                    root.save-muezzin("Asr", self.adhan-enabled, self.iqamah-enabled,
+                        self.adhan-offset, self.iqamah-offset, self.adhan-path, self.iqamah-path);
+                }
+                preview-adhan => { root.preview-muezzin-audio(self.adhan-path); }
+                preview-iqamah => { root.preview-muezzin-audio(self.iqamah-path); }
+            }
+
+            PrayerMuezzinRow {
+                prayer-label: "Maghrib";
+                adhan-path <=> maghrib-adhan-path;
+                iqamah-path <=> maghrib-iqamah-path;
+                save => {
+                    root.save-muezzin("Maghrib", self.adhan-enabled, self.iqamah-enabled,
+                        self.adhan-offset, self.iqamah-offset, self.adhan-path, self.iqamah-path);
+                }
+                preview-adhan => { root.preview-muezzin-audio(self.adhan-path); }
+                preview-iqamah => { root.preview-muezzin-audio(self.iqamah-path); }
+            }
+
+            PrayerMuezzinRow {
+                prayer-label: "Isha";
+                adhan-path <=> isha-adhan-path;
+                iqamah-path <=> isha-iqamah-path;
+                save => {
+                    root.save-muezzin("Isha", self.adhan-enabled, self.iqamah-enabled,
+                        self.adhan-offset, self.iqamah-offset, self.adhan-path, self.iqamah-path);
+                }
+                preview-adhan => { root.preview-muezzin-audio(self.adhan-path); }
+                preview-iqamah => { root.preview-muezzin-audio(self.iqamah-path); }
+            }
+        }
+    }
+}

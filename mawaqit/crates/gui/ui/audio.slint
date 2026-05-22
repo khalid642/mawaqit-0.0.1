@@ -1,0 +1,117 @@
+import { Button, LineEdit, ScrollView } from "std-widgets.slint";
+
+export component AudioPage inherits Rectangle {
+    background: #1a1a2e;
+
+    in property <[string]> audio-files;
+    in-out property <string> audio-folder: "";
+
+    callback set-audio-folder(string);
+    callback browse-folder();
+    callback preview-audio(string);
+    callback stop-audio();
+
+    ScrollView {
+        width: 100%;
+        height: 100%;
+
+        VerticalLayout {
+            padding: 24px;
+            spacing: 20px;
+            alignment: start;
+
+            Text {
+                text: "Audio Assets";
+                color: #c9a84c;
+                font-size: 20px;
+                font-weight: 700;
+            }
+
+            // ── Folder Selection ──────────────────────────────────
+            Rectangle {
+                background: #1e1e3a;
+                border-radius: 8px;
+
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 10px;
+
+                    Text { text: "Audio folder"; color: #8888aa; font-size: 12px; }
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        LineEdit {
+                            text <=> audio-folder;
+                            placeholder-text: "/home/user/mawaqit/audio";
+                            horizontal-stretch: 1;
+                            edited(v) => { audio-folder = v; }
+                        }
+                        Button {
+                            text: "Browse";
+                            width: 80px;
+                            clicked => { root.browse-folder(); }
+                        }
+                        Button {
+                            text: "Set";
+                            width: 60px;
+                            clicked => { root.set-audio-folder(audio-folder); }
+                        }
+                    }
+
+                    Button {
+                        text: "Stop Playback";
+                        height: 30px;
+                        clicked => { root.stop-audio(); }
+                    }
+                }
+            }
+
+            // ── File List ─────────────────────────────────────────
+            Rectangle {
+                background: #1e1e3a;
+                border-radius: 8px;
+
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 6px;
+
+                    Text { text: "Audio files"; color: #8888aa; font-size: 13px; font-weight: 600; }
+
+                    if audio-files.length == 0: Text {
+                        text: "No audio files found. Set a folder above.";
+                        color: #8888aa;
+                        font-size: 12px;
+                    }
+
+                    for file-path[i] in audio-files: Rectangle {
+                        height: 40px;
+                        background: Math.mod(i, 2) == 0 ? #252545 : transparent;
+                        border-radius: 4px;
+
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 8px;
+                            spacing: 8px;
+
+                            Text {
+                                text: file-path;
+                                color: #ccccdd;
+                                font-size: 12px;
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
+                                overflow: elide;
+                            }
+
+                            Button {
+                                text: "Play";
+                                height: 28px;
+                                width: 60px;
+                                clicked => { root.preview-audio(file-path); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

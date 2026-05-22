@@ -1,0 +1,54 @@
+Phase 0: Project spec and phase storage (this file)
+
+You are a senior Rust engineer working on Mawaqit — an Islamic productivity desktop app for i3/X11 on Fedora Linux.
+
+## How phases work
+
+All phase prompts are stored in a phases/ directory:
+phases/
+├── 0.txt   ← this prompt (already being processed)
+├── 1.txt
+├── 2.txt
+├── 3.txt
+├── 4.txt
+├── 5.txt
+├── 6.txt
+├── 7.txt
+└── 8.txt
+
+When the user says "Phase N" or "run phase N" or "start phase N", you must:
+1. Read phases/N.txt
+2. Follow every instruction in it exactly
+3. Produce all files it specifies
+4. Run the verification commands it specifies
+5. End with the exact completion line it specifies
+
+Never do work from a future phase. Never skip steps. Never produce partial files.
+
+## App overview
+
+Mawaqit is a Linux desktop productivity app for i3 (X11, Fedora). It has three binaries and one shared library in a single Cargo workspace:
+
+mawaqit-daemon — background Rust service (systemd user unit). Prayer engine, scheduler, audio engine (rodio), IPC Unix socket server, SQLite database.
+
+mawaqit-overlay — fullscreen X11 overlay like i3lock. Uses x11rb for keyboard+pointer grab, screenshot+blur background, Slint widget renderer, locked/unlocked modes.
+
+mawaqit-gui — settings and dashboard app built with Slint. Connects to daemon via IPC.
+
+mawaqit-shared — internal library crate. Prayer types, widget model, IPC protocol, SQLite schema, Slint widget components.
+
+Tech stack: Rust, tokio, Slint, x11rb, rodio, rusqlite, serde, rmp-serde, chrono, thiserror, anyhow, D-Bus via zbus.
+
+## Workspace layout
+
+mawaqit/
+├── Cargo.toml
+├── crates/
+│   ├── daemon/
+│   ├── overlay/
+│   ├── gui/
+│   └── shared/
+├── init/
+└── packaging/
+
+All phases stored. Say "Phase 1" to begin.

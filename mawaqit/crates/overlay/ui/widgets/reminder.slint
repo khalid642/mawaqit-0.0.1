@@ -1,0 +1,29 @@
+import { VerticalBox } from "std-widgets.slint";
+
+export component ReminderWidget inherits Rectangle {
+    background: transparent;
+
+    in property <string> title: "Reminder";
+    in property <string> body: "";
+
+    VerticalBox {
+        alignment: center;
+        spacing: 16px;
+
+        Text {
+            text: title;
+            color: white;
+            font-size: 36px;
+            font-weight: 700;
+            horizontal-alignment: center;
+        }
+
+        Text {
+            text: body;
+            color: #cccccc;
+            font-size: 22px;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+    }
+}

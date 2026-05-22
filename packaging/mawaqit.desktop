@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=Mawaqit
+Comment=Islamic productivity app
+Exec=mawaqit-gui
+Icon=mawaqit
+Terminal=false
+Type=Application
+Categories=Utility;

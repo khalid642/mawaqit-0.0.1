@@ -1,0 +1,144 @@
+Phase 6: GUI — remaining settings pages
+
+Read phases/6.txt fully before writing any code.
+Do not implement anything from Phase 7 or beyond.
+All files complete. No TODOs. No unimplemented!().
+cargo build --workspace and cargo test --workspace must pass.
+
+Implement all remaining GUI settings pages as Slint components wired to daemon IPC.
+
+TASK 1 — Muezzin page
+
+File: crates/gui/ui/muezzin.slint
+For each of the 5 prayers show:
+  Toggle: adhan enabled
+  Toggle: iqamah enabled
+  Spinner: adhan offset minutes (-60 to +60)
+  Spinner: iqamah offset minutes (0 to 60)
+  File picker label: adhan audio path
+  File picker label: iqamah audio path
+  Preview button (plays audio via daemon)
+callback save-muezzin(prayer: string, adhan-enabled: bool, iqamah-enabled: bool, adhan-offset: int, iqamah-offset: int, adhan-path: string, iqamah-path: string)
+
+TASK 2 — Jamah page
+
+File: crates/gui/ui/jamah.slint
+For each of 5 prayers: time picker (HH:MM text input) for Jamah time.
+Overlay configuration section: select widgets to show, set duration seconds, set locked mode.
+Auto-fire chain section: list of (zikr/reminder overlay profiles) that fire after Jamah mode ends.
+  Add/remove entries from the chain.
+callback save-jamah-times(times: [string])
+callback save-jamah-overlay-config(widget-ids: string, duration: int, locked: bool)
+callback save-autofire-chain(profile-ids: string)
+
+TASK 3 — Eyecare page
+
+File: crates/gui/ui/eyecare.slint
+Interval selector: 20 / 30 / 45 / 60 minutes (radio buttons or dropdown).
+Duration selector: how long overlay stays (20 / 30 / 60 seconds).
+Overlay configuration: select widgets, locked mode.
+Auto-fire chain: same pattern as Jamah page.
+callback save-eyecare-config(interval-minutes: int, duration-seconds: int, widget-ids: string, locked: bool)
+callback save-autofire-chain(profile-ids: string)
+
+TASK 4 — Zikr page
+
+File: crates/gui/ui/zikr.slint
+List of existing Zikr overlay profiles with edit/delete buttons.
+Create new profile form:
+  Name field
+  Locked toggle
+  Widget selector (multi-select list of available widgets)
+  Duration field
+  Schedule section: type selector (after_jamah, after_eyecare, after_custom, cron_schedule)
+    cron_schedule: text input for cron expression
+    after_custom: dropdown to select which overlay profile triggers this
+callback create-zikr-profile(name: string, locked: bool, widget-ids: string, duration: int, trigger-type: string, trigger-value: string)
+callback delete-zikr-profile(id: string)
+
+TASK 5 — Reminder page
+
+File: crates/gui/ui/reminder.slint
+Same structure as Zikr page.
+Additional schedule option: on_power_on (fires when system resumes from suspend).
+callback create-reminder-profile(name: string, locked: bool, widget-ids: string, duration: int, trigger-type: string, trigger-value: string)
+callback delete-reminder-profile(id: string)
+
+TASK 6 — Audio page
+
+File: crates/gui/ui/audio.slint
+Single folder path input for audio assets directory.
+Browse button (opens file dialog via callback).
+List of audio files found in directory (read via daemon IPC).
+Play/stop preview buttons per file.
+callback set-audio-folder(path: string)
+callback preview-audio(path: string)
+callback stop-audio()
+
+TASK 7 — Widgets page
+
+File: crates/gui/ui/widgets_page.slint
+Grid of existing widgets (name, type badge, edit/delete buttons).
+Create new widget section:
+  Widget type selector (all 8 types)
+  Name field
+  Type-specific config fields (show relevant fields per type)
+  Save button
+Export single widget button per widget row.
+Import widget button (file picker).
+Export all button.
+callback create-widget(name: string, widget-type: string, config-json: string)
+callback delete-widget(id: string)
+callback export-widget(id: string)
+callback import-widget(path: string)
+callback export-all()
+
+TASK 8 — Logs page
+
+File: crates/gui/ui/logs.slint
+Two tabs: Activity log and Error log.
+Activity log: scrollable list of event_log rows (timestamp, event type, detail).
+Error log: scrollable list of error_log rows (timestamp, level, message, context).
+Clear logs button.
+Export logs button.
+in property <[{timestamp: string, event-type: string, detail: string}]> activity-log;
+in property <[{timestamp: string, level: string, message: string, context: string}]> error-log;
+callback clear-logs()
+callback export-logs()
+
+TASK 9 — Backup page
+
+File: crates/gui/ui/backup.slint
+Export backup button: exports SQLite db + assets as zip.
+Import backup button: file picker then confirm dialog.
+Reset to defaults button: confirm dialog before action.
+Last backup timestamp display.
+callback export-backup()
+callback import-backup(path: string)
+callback reset-defaults()
+
+TASK 10 — Wire all pages into MainWindow
+
+Update crates/gui/ui/main_window.slint to replace all placeholder pages with real components.
+Wire all callbacks to IPC commands in crates/gui/src/main.rs.
+
+TASK 11 — Tests
+
+File: crates/gui/src/settings_tests.rs
+
+muezzin_config_roundtrip:
+  Build a MuezzinConfig, send UpdateMuezzinConfig to mock daemon, assert db row saved.
+
+jamah_times_saved:
+  Send UpdateJamahTime for each of 5 prayers, query db, assert all 5 rows exist.
+
+widget_create_and_list:
+  Create a tasbih widget via GUI flow, assert it appears in widget list query.
+
+backup_export_creates_file:
+  Trigger export-backup on a test db, assert output zip file exists and is non-empty.
+
+VERIFICATION
+cargo build --workspace must pass.
+cargo test --workspace must pass.
+When complete output exactly: Phase 6 complete. Ready for Phase 7.

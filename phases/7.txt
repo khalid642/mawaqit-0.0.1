@@ -1,0 +1,124 @@
+Phase 7: Overlay modes wired up — end-to-end scheduling
+
+Read phases/7.txt fully before writing any code.
+Do not implement anything from Phase 8 or beyond.
+All files complete. No TODOs. No unimplemented!().
+cargo build --workspace and cargo test --workspace must pass.
+
+TASK 1 — Overlay mode dispatcher (daemon)
+
+File: crates/daemon/src/overlay_dispatcher.rs
+
+pub struct OverlayDispatcher
+impl OverlayDispatcher:
+  pub fn new(state: Arc<AppState>, event_tx: broadcast::Sender<DaemonEvent>) -> Self
+  pub async fn trigger_jamah_mode(&self, prayer: Prayer) -> anyhow::Result<()>
+  pub async fn trigger_eyecare_mode(&self) -> anyhow::Result<()>
+  pub async fn trigger_zikr_mode(&self, profile_id: &str) -> anyhow::Result<()>
+  pub async fn trigger_reminder_mode(&self, profile_id: &str) -> anyhow::Result<()>
+  pub async fn on_mode_ended(&self, mode: OverlayMode, profile_id: &str) -> anyhow::Result<()>
+
+trigger_*_mode: look up overlay profile from db, emit OverlayTrigger event, log to event_log.
+on_mode_ended: check auto-fire chains in db for this profile, trigger next overlays in chain sequentially.
+
+TASK 2 — Eyecare timer (daemon)
+
+File: crates/daemon/src/eyecare_timer.rs
+
+pub struct EyecareTimer
+impl EyecareTimer:
+  pub async fn run(state: Arc<AppState>, dispatcher: Arc<OverlayDispatcher>) -> anyhow::Result<()>
+
+Read eyecare interval from config table on startup.
+Loop: sleep interval, call dispatcher.trigger_eyecare_mode().
+Watch for config changes (interval may change while running).
+On config change: reset timer with new interval.
+
+TASK 3 — Jamah scheduler integration
+
+Update crates/daemon/src/scheduler.rs:
+After firing a prayer event, check if Jamah mode is configured for that prayer.
+If yes, calculate Jamah time for that prayer, sleep until Jamah time, trigger Jamah mode.
+Jamah mode runs for configured duration then on_mode_ended fires auto-chain.
+
+TASK 4 — Power-on trigger (daemon)
+
+File: crates/daemon/src/power_monitor.rs
+
+Add to crates/daemon/Cargo.toml:
+  zbus = "4"
+
+pub struct PowerMonitor
+impl PowerMonitor:
+  pub async fn run(state: Arc<AppState>, dispatcher: Arc<OverlayDispatcher>) -> anyhow::Result<()>
+
+Subscribe to org.freedesktop.login1.Manager PropertiesChanged signal.
+Watch for PrepareForSleep(false) (system resuming from suspend).
+On resume: look up all reminder profiles with trigger_type = "on_power_on".
+Trigger each.
+
+TASK 5 — Custom cron schedules (daemon)
+
+File: crates/daemon/src/cron_scheduler.rs
+
+Add to crates/daemon/Cargo.toml:
+  cron = "0.12"
+
+pub struct CronScheduler
+impl CronScheduler:
+  pub async fn run(state: Arc<AppState>, dispatcher: Arc<OverlayDispatcher>) -> anyhow::Result<()>
+
+On startup: load all schedules with trigger_type = "cron_schedule" from db.
+For each: parse cron expression, calculate next fire time.
+Sleep until earliest, fire, recalculate, loop.
+Watch for schedule changes (new schedules added/removed via GUI).
+
+TASK 6 — Overlay binary: mode-specific widget loading
+
+Update crates/overlay/src/main.rs:
+On receiving OverlayTrigger with a profile_id:
+  Fetch overlay profile from daemon (new IPC command: GetOverlayProfile { profile_id }).
+  Fetch each widget manifest (new IPC command: GetWidget { id }).
+  Instantiate appropriate Slint widget component per widget type.
+  Lay out widgets in a grid inside the overlay.
+  After duration_seconds (if locked) send DismissOverlay and exit.
+
+Add to DaemonCommand in shared:
+  GetOverlayProfile { profile_id: String }
+  GetWidget { id: String }
+
+Add to DaemonEvent in shared:
+  OverlayProfile(OverlayProfileData)
+  WidgetData(WidgetManifest)
+
+pub struct OverlayProfileData in shared:
+  id: String, name: String, mode: OverlayMode, locked: bool
+  duration_seconds: u64, widget_ids: Vec<String>
+
+TASK 7 — Tests
+
+File: crates/daemon/src/overlay_tests.rs
+
+autofire_chain_fires_in_order:
+  Create two profiles A and B. Configure A's auto-fire chain to include B.
+  Trigger mode A end. Assert B's trigger event emitted next.
+  Use mock dispatcher that records events instead of spawning overlay process.
+
+eyecare_timer_fires_on_interval:
+  Create EyecareTimer with 1-second interval (override for test).
+  Run for 3 seconds. Assert trigger_eyecare_mode called at least twice.
+  Use tokio::time::pause() and advance() for deterministic timing.
+
+cron_schedule_fires:
+  Create a cron schedule that fires every minute.
+  Advance mock clock by 61 seconds. Assert trigger called once.
+
+jamah_mode_after_prayer:
+  Configure Dhuhr with Jamah time 10 minutes after Dhuhr.
+  Advance clock to Dhuhr time. Assert prayer event fires.
+  Advance 10 minutes. Assert Jamah overlay trigger fires.
+
+VERIFICATION
+cargo build --workspace must pass.
+cargo test --workspace must pass.
+When complete output exactly: Phase 7 complete. Ready for Phase 8.

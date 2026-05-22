@@ -1,0 +1,244 @@
+Phase 1: Cargo workspace + shared crate + prayer engine
+
+Read this file fully before writing a single line of code.
+Do not implement anything from Phase 2 or beyond.
+All files must be complete. No TODOs. No unimplemented!(). No placeholder functions.
+The workspace must compile clean and all tests must pass before you say phase complete.
+
+TASK 1 — Cargo workspace
+
+Create a Cargo workspace with four member crates:
+
+mawaqit/
+├── Cargo.toml
+├── crates/
+│   ├── daemon/
+│   │   ├── Cargo.toml
+│   │   └── src/main.rs
+│   ├── overlay/
+│   │   ├── Cargo.toml
+│   │   └── src/main.rs
+│   ├── gui/
+│   │   ├── Cargo.toml
+│   │   └── src/main.rs
+│   └── shared/
+│       ├── Cargo.toml
+│       └── src/lib.rs
+
+Root Cargo.toml uses [workspace] with resolver = "2".
+Workspace-level dependencies defined once in [workspace.dependencies]:
+  serde = { version = "1", features = ["derive"] }
+  serde_json = "1"
+  rmp-serde = "1"
+  rusqlite = { version = "0.31", features = ["bundled"] }
+  tokio = { version = "1", features = ["full"] }
+  chrono = { version = "0.4", features = ["serde"] }
+  thiserror = "1"
+  anyhow = "1"
+
+shared depends on all above.
+daemon, overlay, gui each depend on shared.
+daemon, overlay, gui src/main.rs just prints their name and exits cleanly.
+
+TASK 2 — SQLite schema
+
+File: crates/shared/src/db/schema.rs
+Define: pub const SCHEMA_SQL: &str
+Use CREATE TABLE IF NOT EXISTS for every table.
+
+Tables:
+
+config: id INTEGER PRIMARY KEY, key TEXT NOT NULL UNIQUE, value TEXT NOT NULL, updated_at TEXT NOT NULL
+
+prayer_settings: id INTEGER PRIMARY KEY, latitude REAL NOT NULL, longitude REAL NOT NULL, calculation_method TEXT NOT NULL, madhab TEXT NOT NULL, hijri_adjustment INTEGER NOT NULL DEFAULT 0
+
+prayer_times_cache: id INTEGER PRIMARY KEY, date TEXT NOT NULL UNIQUE, fajr TEXT NOT NULL, sunrise TEXT NOT NULL, dhuhr TEXT NOT NULL, asr TEXT NOT NULL, maghrib TEXT NOT NULL, isha TEXT NOT NULL, calculated_at TEXT NOT NULL
+
+jamah_times: id INTEGER PRIMARY KEY, prayer TEXT NOT NULL UNIQUE, time TEXT NOT NULL, updated_at TEXT NOT NULL
+
+muezzin_config: id INTEGER PRIMARY KEY, prayer TEXT NOT NULL UNIQUE, adhan_enabled INTEGER NOT NULL DEFAULT 1, iqamah_enabled INTEGER NOT NULL DEFAULT 1, adhan_offset_minutes INTEGER NOT NULL DEFAULT 0, iqamah_offset_minutes INTEGER NOT NULL DEFAULT 20, adhan_audio_path TEXT, iqamah_audio_path TEXT
+
+widgets: id TEXT PRIMARY KEY, name TEXT NOT NULL, widget_type TEXT NOT NULL, config_json TEXT NOT NULL, asset_path TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+
+overlay_profiles: id TEXT PRIMARY KEY, name TEXT NOT NULL, overlay_mode TEXT NOT NULL, locked INTEGER NOT NULL DEFAULT 1, duration_seconds INTEGER NOT NULL DEFAULT 60, widget_ids TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+
+schedules: id TEXT PRIMARY KEY, overlay_profile_id TEXT NOT NULL, trigger_type TEXT NOT NULL, trigger_value TEXT, enabled INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL
+
+event_log: id INTEGER PRIMARY KEY AUTOINCREMENT, event_type TEXT NOT NULL, detail TEXT, occurred_at TEXT NOT NULL
+
+error_log: id INTEGER PRIMARY KEY AUTOINCREMENT, level TEXT NOT NULL, message TEXT NOT NULL, context TEXT, occurred_at TEXT NOT NULL
+
+File: crates/shared/src/db/mod.rs
+pub struct Database (wraps rusqlite::Connection)
+impl Database:
+  pub fn open(path: &std::path::Path) -> anyhow::Result<Self>
+  pub fn run_migrations(&self) -> anyhow::Result<()>
+run_migrations executes SCHEMA_SQL. Safe to call multiple times.
+
+TASK 3 — IPC message types
+
+File: crates/shared/src/ipc.rs
+
+pub enum DaemonCommand:
+  GetPrayerTimes { date: String }
+  GetConfig
+  UpdatePrayerSettings(PrayerSettings)
+  UpdateMuezzinConfig(MuezzinConfig)
+  UpdateJamahTime { prayer: Prayer, time: String }
+  PlayAudio { path: String }
+  StopAudio
+  TriggerOverlay { profile_id: String }
+  DismissOverlay
+  Shutdown
+
+pub enum DaemonEvent:
+  PrayerTimes(DailyPrayerTimes)
+  Config(AppConfig)
+  OverlayTrigger { profile_id: String, mode: OverlayMode }
+  OverlayDismiss
+  AudioStarted { path: String }
+  AudioStopped
+  Error { message: String }
+
+pub struct IpcMessage:
+  id: String
+  payload: IpcPayload
+
+pub enum IpcPayload:
+  Command(DaemonCommand)
+  Event(DaemonEvent)
+  Ack { id: String }
+  Error { id: String, message: String }
+
+All types derive Debug, Clone, Serialize, Deserialize.
+
+TASK 4 — Core types
+
+File: crates/shared/src/types.rs
+
+pub enum Prayer: Fajr, Dhuhr, Asr, Maghrib, Isha
+pub enum CalculationMethod: MuslimWorldLeague, NorthAmerica, UmmAlQura, Egyptian, Karachi, MoonsightingCommittee, Dubai, Kuwait, Qatar, Singapore
+pub enum Madhab: Shafi, Hanafi
+pub enum OverlayMode: Jamah, Eyecare, Zikr, Reminder
+
+pub struct PrayerSettings:
+  latitude: f64, longitude: f64, method: CalculationMethod, madhab: Madhab, hijri_adjustment: i32
+
+pub struct DailyPrayerTimes:
+  date: chrono::NaiveDate
+  fajr, sunrise, dhuhr, asr, maghrib, isha: chrono::NaiveTime
+
+pub struct HijriDate:
+  year: i32, month: u32, day: u32, month_name: String
+
+pub struct AppConfig:
+  prayer_settings: PrayerSettings, hijri_adjustment: i32
+
+pub struct MuezzinConfig:
+  prayer: Prayer, adhan_enabled: bool, iqamah_enabled: bool
+  adhan_offset_minutes: i32, iqamah_offset_minutes: i32
+  adhan_audio_path: Option<String>, iqamah_audio_path: Option<String>
+
+All types derive Debug, Clone, PartialEq, Serialize, Deserialize where appropriate.
+
+TASK 5 — Prayer engine
+
+File: crates/shared/src/prayer/mod.rs
+
+Implement from scratch. Do not use external prayer time crates.
+Base the algorithm on the adhan-js astronomical model.
+
+Implement these solar functions:
+  julian_day(year: i32, month: u32, day: u32) -> f64
+  julian_century(jd: f64) -> f64
+  mean_solar_longitude(t: f64) -> f64
+  mean_solar_anomaly(t: f64) -> f64
+  sun_equation_of_center(t: f64) -> f64
+  apparent_solar_longitude(t: f64) -> f64
+  mean_obliquity_of_ecliptic(t: f64) -> f64
+  apparent_right_ascension(t: f64) -> f64
+  apparent_declination(t: f64) -> f64
+  equation_of_time(t: f64) -> f64
+  solar_noon(jd: f64, longitude: f64) -> f64
+  time_for_solar_angle(angle: f64, jd: f64, latitude: f64, direction: i32) -> Option<f64>
+  asr_time(shadow_factor: f64, jd: f64, latitude: f64) -> f64
+
+pub fn calculate(settings: &PrayerSettings, date: chrono::NaiveDate) -> Result<DailyPrayerTimes, PrayerError>
+
+pub enum PrayerError (thiserror):
+  PolarDay, PolarNight, InvalidCoordinates { lat: f64, lon: f64 }
+
+Calculation method parameters:
+  MuslimWorldLeague:       fajr=18.0,  isha_angle=Some(17.0),  isha_interval=None
+  NorthAmerica:            fajr=15.0,  isha_angle=Some(15.0),  isha_interval=None
+  UmmAlQura:               fajr=18.5,  isha_angle=None,         isha_interval=Some(90)
+  Egyptian:                fajr=19.5,  isha_angle=Some(17.5),  isha_interval=None
+  Karachi:                 fajr=18.0,  isha_angle=Some(18.0),  isha_interval=None
+  MoonsightingCommittee:   fajr=18.0,  isha_angle=Some(18.0),  isha_interval=None
+  Dubai:                   fajr=18.2,  isha_angle=Some(18.2),  isha_interval=None
+  Kuwait:                  fajr=18.0,  isha_angle=Some(17.5),  isha_interval=None
+  Qatar:                   fajr=18.0,  isha_angle=None,         isha_interval=Some(90)
+  Singapore:               fajr=20.0,  isha_angle=Some(18.0),  isha_interval=None
+
+Madhab shadow factor: Shafi=1.0, Hanafi=2.0
+
+TASK 6 — Hijri calendar
+
+File: crates/shared/src/hijri.rs
+
+pub fn gregorian_to_hijri(date: chrono::NaiveDate, adjustment: i32) -> HijriDate
+pub fn hijri_month_name(month: u32) -> &'static str
+
+Use the Kuwaiti tabular Islamic calendar algorithm.
+Apply adjustment as day offset before conversion.
+Month names: Muharram, Safar, Rabi al-Awwal, Rabi al-Thani, Jumada al-Ula,
+  Jumada al-Thania, Rajab, Sha'ban, Ramadan, Shawwal, Dhu al-Qa'dah, Dhu al-Hijjah
+
+TASK 7 — Tests
+
+File: crates/shared/src/prayer/tests.rs
+
+Prayer time accuracy: assert each time within +-2 minutes of reference.
+Use #[cfg(test)] mod tests and #[test] functions.
+
+Reference values:
+Mecca      lat=21.3891  lon=39.8579  date=2024-01-15  method=UmmAlQura          fajr=05:31 dhuhr=12:29 asr=15:46 maghrib=18:02 isha=19:32
+London     lat=51.5074  lon=-0.1278  date=2024-06-15  method=MuslimWorldLeague   fajr=02:48 dhuhr=13:07 asr=17:05 maghrib=21:21 isha=23:15
+New York   lat=40.7128  lon=-74.006  date=2024-03-15  method=NorthAmerica        fajr=05:47 dhuhr=13:05 asr=16:25 maghrib=19:20 isha=20:38
+Karachi    lat=24.8607  lon=67.0011  date=2024-09-15  method=Karachi             fajr=05:00 dhuhr=12:17 asr=15:36 maghrib=18:28 isha=19:45
+Dhaka      lat=23.8103  lon=90.4125  date=2024-12-15  method=MuslimWorldLeague   fajr=05:11 dhuhr=11:56 asr=15:13 maghrib=17:31 isha=18:51
+Dubai      lat=25.2048  lon=55.2708  date=2024-04-15  method=Dubai               fajr=04:52 dhuhr=12:21 asr=15:44 maghrib=18:44 isha=20:01
+KualaLumpur lat=3.1390  lon=101.6869 date=2024-07-15  method=MoonsightingCommittee fajr=05:58 dhuhr=13:19 asr=16:42 maghrib=19:27 isha=20:35
+Cairo      lat=30.0444  lon=31.2357  date=2024-11-15  method=Egyptian            fajr=04:48 dhuhr=11:45 asr=14:43 maghrib=17:09 isha=18:28
+Istanbul   lat=41.0082  lon=28.9784  date=2024-02-15  method=MuslimWorldLeague   fajr=06:24 dhuhr=13:12 asr=16:00 maghrib=18:10 isha=19:38
+Singapore  lat=1.3521   lon=103.8198 date=2024-05-15  method=Singapore           fajr=05:38 dhuhr=13:05 asr=16:28 maghrib=19:10 isha=20:21
+
+Hanafi asr test: Mecca 2024-01-15 UmmAlQura, hanafi asr must be later than shafi asr.
+
+Hijri tests:
+  2024-01-15 adjustment=0  -> 4 Rajab 1445
+  2024-03-10 adjustment=0  -> 29 Sha'ban 1445
+  2024-04-10 adjustment=0  -> 1 Shawwal 1445
+  2024-06-16 adjustment=0  -> 9 Dhu al-Hijjah 1445
+  2024-01-15 adjustment=+1 -> 5 Rajab 1445
+  2024-01-15 adjustment=-1 -> 3 Rajab 1445
+
+IPC serialization tests:
+  Every DaemonCommand variant round-trips through MessagePack.
+  Every DaemonEvent variant round-trips through MessagePack.
+
+Database tests:
+  Database::open on a temp path succeeds.
+  run_migrations is idempotent (call twice, no error).
+  Insert and retrieve a prayer_settings row.
+  Insert and retrieve an event_log row.
+  Insert and retrieve a widget row.
+
+VERIFICATION
+
+After writing all files run mentally:
+  cargo build --workspace  -- must succeed
+  cargo test --workspace   -- all tests must pass
+
+If any test would fail fix it before declaring done.
+When complete output exactly: Phase 1 complete. Ready for Phase 2.

@@ -1,0 +1,31 @@
+[package]
+name = "mawaqit-daemon"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "mawaqit-daemon"
+path = "src/main.rs"
+
+[dependencies]
+mawaqit-shared = { path = "../shared" }
+tokio         = { workspace = true }
+anyhow        = { workspace = true }
+serde         = { workspace = true }
+serde_json    = { workspace = true }
+rmp-serde     = { workspace = true }
+rusqlite      = { workspace = true }
+chrono        = { workspace = true }
+tracing            = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+tokio-stream       = "0.1"
+signal-hook        = "0.3"
+signal-hook-tokio  = { version = "0.3", features = ["futures-v0_3"] }
+rodio              = "0.17"
+zip                = "0.6"
+zbus               = { version = "4", default-features = false, features = ["tokio"] }
+cron               = "0.12"
+futures-util       = "0.3"
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }

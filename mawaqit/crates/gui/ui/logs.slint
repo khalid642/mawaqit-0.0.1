@@ -1,0 +1,214 @@
+import { Button, ScrollView } from "std-widgets.slint";
+
+export struct ActivityEntry {
+    timestamp: string,
+    event-type: string,
+    detail: string,
+}
+
+export struct ErrorEntry {
+    timestamp: string,
+    level: string,
+    message: string,
+    context: string,
+}
+
+export component LogsPage inherits Rectangle {
+    background: #1a1a2e;
+
+    in property <[ActivityEntry]> activity-log;
+    in property <[ErrorEntry]> error-log;
+
+    callback clear-logs();
+    callback export-logs();
+
+    property <int> active-tab: 0;
+
+    VerticalLayout {
+        padding: 24px;
+        spacing: 16px;
+
+        // ── Header ────────────────────────────────────────────────
+        HorizontalLayout {
+            spacing: 12px;
+
+            Text {
+                text: "Logs";
+                color: #c9a84c;
+                font-size: 20px;
+                font-weight: 700;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+
+            Button {
+                text: "Export Logs";
+                height: 32px;
+                clicked => { root.export-logs(); }
+            }
+            Button {
+                text: "Clear Logs";
+                height: 32px;
+                clicked => { root.clear-logs(); }
+            }
+        }
+
+        // ── Tab bar ───────────────────────────────────────────────
+        HorizontalLayout {
+            spacing: 2px;
+            height: 38px;
+
+            Rectangle {
+                width: 160px;
+                background: active-tab == 0 ? #c9a84c22 : #1e1e3a;
+                border-radius: 6px;
+                Text {
+                    text: "Activity Log (" + activity-log.length + ")";
+                    color: active-tab == 0 ? #c9a84c : #8888aa;
+                    font-size: 13px;
+                    font-weight: active-tab == 0 ? 600 : 400;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    width: 100%;
+                }
+                TouchArea { clicked => { active-tab = 0; } }
+            }
+
+            Rectangle {
+                width: 160px;
+                background: active-tab == 1 ? #c9a84c22 : #1e1e3a;
+                border-radius: 6px;
+                Text {
+                    text: "Error Log (" + error-log.length + ")";
+                    color: active-tab == 1 ? #c9a84c : #8888aa;
+                    font-size: 13px;
+                    font-weight: active-tab == 1 ? 600 : 400;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    width: 100%;
+                }
+                TouchArea { clicked => { active-tab = 1; } }
+            }
+        }
+
+        // ── Activity log ──────────────────────────────────────────
+        if active-tab == 0: ScrollView {
+            vertical-stretch: 1;
+
+            VerticalLayout {
+                spacing: 2px;
+                alignment: start;
+
+                if activity-log.length == 0: Text {
+                    text: "No activity yet.";
+                    color: #8888aa;
+                    font-size: 13px;
+                }
+
+                for entry[i] in activity-log: Rectangle {
+                    height: 44px;
+                    background: Math.mod(i, 2) == 0 ? #1e1e3a : transparent;
+                    border-radius: 4px;
+
+                    HorizontalLayout {
+                        padding-left: 12px;
+                        padding-right: 12px;
+                        spacing: 12px;
+
+                        Text {
+                            text: entry.timestamp;
+                            color: #8888aa;
+                            font-size: 11px;
+                            width: 150px;
+                            vertical-alignment: center;
+                        }
+                        Text {
+                            text: entry.event-type;
+                            color: #c9a84c;
+                            font-size: 12px;
+                            font-weight: 600;
+                            width: 130px;
+                            vertical-alignment: center;
+                        }
+                        Text {
+                            text: entry.detail;
+                            color: #ccccdd;
+                            font-size: 12px;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                            overflow: elide;
+                        }
+                    }
+                }
+            }
+        }
+
+        // ── Error log ─────────────────────────────────────────────
+        if active-tab == 1: ScrollView {
+            vertical-stretch: 1;
+
+            VerticalLayout {
+                spacing: 2px;
+                alignment: start;
+
+                if error-log.length == 0: Text {
+                    text: "No errors logged.";
+                    color: #8888aa;
+                    font-size: 13px;
+                }
+
+                for entry[i] in error-log: Rectangle {
+                    height: 56px;
+                    background: Math.mod(i, 2) == 0 ? #1e1e3a : transparent;
+                    border-radius: 4px;
+
+                    HorizontalLayout {
+                        padding-left: 12px;
+                        padding-right: 12px;
+                        spacing: 12px;
+
+                        Text {
+                            text: entry.timestamp;
+                            color: #8888aa;
+                            font-size: 11px;
+                            width: 150px;
+                            vertical-alignment: center;
+                        }
+                        Rectangle {
+                            background: entry.level == "error" ? #ff444422 : #ffaa0022;
+                            border-radius: 4px;
+                            width: 50px;
+                            height: 22px;
+                            Text {
+                                text: entry.level;
+                                color: entry.level == "error" ? #ff6666 : #ffaa44;
+                                font-size: 10px;
+                                font-weight: 700;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                                width: 100%;
+                            }
+                        }
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            alignment: center;
+                            spacing: 2px;
+                            Text {
+                                text: entry.message;
+                                color: #ffffff;
+                                font-size: 12px;
+                                overflow: elide;
+                            }
+                            Text {
+                                text: entry.context;
+                                color: #8888aa;
+                                font-size: 11px;
+                                overflow: elide;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,194 @@
+import { Button, CheckBox, ComboBox, LineEdit, ScrollView } from "std-widgets.slint";
+
+export struct ReminderProfile {
+    id: string,
+    name: string,
+    locked: bool,
+    widget-ids: string,
+    duration: int,
+    trigger-type: string,
+    trigger-value: string,
+}
+
+export component ReminderPage inherits Rectangle {
+    background: #1a1a2e;
+
+    in property <[ReminderProfile]> profiles;
+
+    callback create-reminder-profile(string, bool, string, int, string, string);
+    callback delete-reminder-profile(string);
+
+    property <string> new-name: "";
+    property <bool> new-locked: false;
+    property <string> new-widget-ids: "";
+    property <int> new-duration: 60;
+    property <string> new-trigger-type: "after_jamah";
+    property <string> new-trigger-value: "";
+
+    property <[string]> trigger-types: [
+        "after_jamah", "after_eyecare", "after_custom", "cron_schedule", "on_power_on"
+    ];
+
+    ScrollView {
+        width: 100%;
+        height: 100%;
+
+        VerticalLayout {
+            padding: 24px;
+            spacing: 20px;
+            alignment: start;
+
+            Text {
+                text: "Reminder Profiles";
+                color: #c9a84c;
+                font-size: 20px;
+                font-weight: 700;
+            }
+
+            for profile[i] in profiles: Rectangle {
+                background: #1e1e3a;
+                border-radius: 8px;
+                height: 60px;
+
+                HorizontalLayout {
+                    padding-left: 16px;
+                    padding-right: 12px;
+                    spacing: 12px;
+
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        Text {
+                            text: profile.name;
+                            color: #ffffff;
+                            font-size: 14px;
+                            font-weight: 600;
+                        }
+                        Text {
+                            text: "Trigger: " + profile.trigger-type + "  |  Duration: " + profile.duration + "s";
+                            color: #8888aa;
+                            font-size: 11px;
+                        }
+                    }
+
+                    Button {
+                        text: "Delete";
+                        height: 30px;
+                        clicked => { root.delete-reminder-profile(profile.id); }
+                    }
+                }
+            }
+
+            // ── Create New Profile ─────────────────────────────────
+            Rectangle {
+                background: #1e1e3a;
+                border-radius: 8px;
+
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 12px;
+
+                    Text { text: "Create Reminder Profile"; color: #8888aa; font-size: 13px; font-weight: 600; }
+
+                    VerticalLayout {
+                        spacing: 4px;
+                        Text { text: "Name"; color: #8888aa; font-size: 11px; }
+                        LineEdit {
+                            text <=> new-name;
+                            placeholder-text: "Profile name";
+                        }
+                    }
+
+                    CheckBox {
+                        text: "Locked mode";
+                        checked <=> new-locked;
+                    }
+
+                    VerticalLayout {
+                        spacing: 4px;
+                        Text { text: "Widget IDs (comma-separated)"; color: #8888aa; font-size: 11px; }
+                        LineEdit {
+                            text <=> new-widget-ids;
+                            placeholder-text: "widget-id-1, widget-id-2";
+                        }
+                    }
+
+                    VerticalLayout {
+                        spacing: 4px;
+                        Text { text: "Duration (seconds)"; color: #8888aa; font-size: 11px; }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            alignment: start;
+                            Button {
+                                text: "-";
+                                width: 28px;
+                                height: 28px;
+                                clicked => { new-duration = new-duration > 10 ? new-duration - 10 : 10; }
+                            }
+                            Text {
+                                text: new-duration;
+                                color: #ffffff;
+                                font-size: 13px;
+                                width: 44px;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                            Button {
+                                text: "+";
+                                width: 28px;
+                                height: 28px;
+                                clicked => { new-duration = new-duration + 10; }
+                            }
+                        }
+                    }
+
+                    VerticalLayout {
+                        spacing: 4px;
+                        Text { text: "Schedule type"; color: #8888aa; font-size: 11px; }
+                        ComboBox {
+                            model: trigger-types;
+                            current-value: new-trigger-type;
+                            selected(v) => { new-trigger-type = v; }
+                        }
+                    }
+
+                    if new-trigger-type == "on_power_on": Rectangle {
+                        background: #252550;
+                        border-radius: 6px;
+                        height: 36px;
+                        Text {
+                            text: "Fires automatically when system resumes from suspend.";
+                            color: #8888aa;
+                            font-size: 11px;
+                            vertical-alignment: center;
+                            horizontal-alignment: center;
+                            width: 100%;
+                        }
+                    }
+
+                    if new-trigger-type == "cron_schedule" || new-trigger-type == "after_custom": VerticalLayout {
+                        spacing: 4px;
+                        Text {
+                            text: new-trigger-type == "cron_schedule" ? "Cron expression" : "Trigger profile ID";
+                            color: #8888aa;
+                            font-size: 11px;
+                        }
+                        LineEdit {
+                            text <=> new-trigger-value;
+                            placeholder-text: new-trigger-type == "cron_schedule" ? "0 */1 * * *" : "profile-id";
+                        }
+                    }
+
+                    Button {
+                        text: "Create Profile";
+                        height: 32px;
+                        clicked => {
+                            root.create-reminder-profile(new-name, new-locked, new-widget-ids,
+                                new-duration, new-trigger-type, new-trigger-value);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

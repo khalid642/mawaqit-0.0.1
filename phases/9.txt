@@ -1,0 +1,97 @@
+> I have a Rust workspace project called Mawaqit with three binaries: mawaqit-daemon, mawaqit-overlay, and mawaqit-gui.
+>
+> My release build tar.gz file is huge. I need you to fix this properly.
+>
+> Do all of the following:
+>
+> **Step 1** — Add release optimization to root Cargo.toml
+>
+> Open the root Cargo.toml and add this section if it does not already exist, or replace it if it does:
+>
+> ```toml
+> [profile.release]
+> strip = true
+> opt-level = 3
+> lto = true
+> codegen-units = 1
+> panic = "abort"
+> ```
+>
+> **Step 2** — Add build config to reduce target/ folder size
+>
+> Create the file `.cargo/config.toml` with this content:
+>
+> ```toml
+> [build]
+> incremental = false
+>
+> [profile.dev]
+> debug = 1
+> opt-level = 1
+>
+> [profile.dev.package."*"]
+> opt-level = 3
+> debug = false
+> ```
+>
+> **Step 3** — Clean old build artifacts
+>
+> Run this command:
+> ```bash
+> cargo clean
+> ```
+>
+> **Step 4** — Rebuild release
+>
+> Run this command:
+> ```bash
+> cargo build --release --workspace
+> ```
+>
+> **Step 5** — Strip binaries
+>
+> Run these commands:
+> ```bash
+> strip target/release/mawaqit-daemon
+> strip target/release/mawaqit-overlay
+> strip target/release/mawaqit-gui
+> ```
+>
+> **Step 6** — Check binary sizes
+>
+> Run:
+> ```bash
+> ls -lh target/release/mawaqit-daemon target/release/mawaqit-overlay target/release/mawaqit-gui
+> ```
+>
+> Show me the output.
+>
+> **Step 7** — Create the release tar.gz
+>
+> Run:
+> ```bash
+> tar -cJf mawaqit-release.tar.xz \
+>   target/release/mawaqit-daemon \
+>   target/release/mawaqit-overlay \
+>   target/release/mawaqit-gui \
+>   init/mawaqit-daemon.service \
+>   packaging/mawaqit.desktop
+>
+> ls -lh mawaqit-release.tar.xz
+> ```
+>
+> Show me the final file size.
+>
+> **Step 8** — Check total project storage
+>
+> Run:
+> ```bash
+> du -sh target/
+> du -sh .
+> ```
+>
+> Show me the output.
+>
+> ---
+>
+> Do all 8 steps in order. Show me the terminal output after each step. If any step fails show me the error and fix it before moving to the next step. Do not skip any step.

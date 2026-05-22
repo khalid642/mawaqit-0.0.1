@@ -1,0 +1,38 @@
+import { VerticalBox } from "std-widgets.slint";
+
+export component BreathingWidget inherits Rectangle {
+    background: transparent;
+
+    in property <string> phase-label: "Inhale";
+    in property <float> circle-scale: 1.0;
+
+    VerticalBox {
+        alignment: center;
+        spacing: 32px;
+
+        circle-container := Rectangle {
+            width: 200px;
+            height: 200px;
+            horizontal-stretch: 0;
+
+            circle := Rectangle {
+                width: parent.width * circle-scale;
+                height: parent.height * circle-scale;
+                border-radius: self.width / 2;
+                background: #4fc3f7.with-alpha(0.4);
+                border-width: 3px;
+                border-color: #4fc3f7;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+            }
+        }
+
+        Text {
+            text: phase-label;
+            color: white;
+            font-size: 32px;
+            font-weight: 700;
+            horizontal-alignment: center;
+        }
+    }
+}

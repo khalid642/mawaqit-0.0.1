@@ -1,0 +1,194 @@
+import { Button } from "std-widgets.slint";
+
+export component BackupPage inherits Rectangle {
+    background: #1a1a2e;
+
+    in property <string> last-backup-time: "Never";
+    in-out property <bool> confirm-reset: false;
+    in-out property <bool> confirm-import: false;
+    in-out property <string> import-path: "";
+
+    callback export-backup();
+    callback import-backup(string);
+    callback reset-defaults();
+
+    VerticalLayout {
+        padding: 32px;
+        spacing: 24px;
+        alignment: start;
+
+        Text {
+            text: "Backup & Restore";
+            color: #c9a84c;
+            font-size: 20px;
+            font-weight: 700;
+        }
+
+        // ── Last backup ───────────────────────────────────────────
+        Rectangle {
+            background: #1e1e3a;
+            border-radius: 8px;
+            height: 56px;
+
+            HorizontalLayout {
+                padding-left: 16px;
+                padding-right: 16px;
+                spacing: 12px;
+
+                Text {
+                    text: "Last backup:";
+                    color: #8888aa;
+                    font-size: 13px;
+                    vertical-alignment: center;
+                }
+                Text {
+                    text: last-backup-time;
+                    color: last-backup-time == "Never" ? #8888aa : #4caf50;
+                    font-size: 13px;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+            }
+        }
+
+        // ── Export backup ─────────────────────────────────────────
+        Rectangle {
+            background: #1e1e3a;
+            border-radius: 8px;
+
+            VerticalLayout {
+                padding: 16px;
+                spacing: 10px;
+
+                Text { text: "Export Backup"; color: #8888aa; font-size: 13px; font-weight: 600; }
+                Text {
+                    text: "Exports your database and assets as a ZIP archive.";
+                    color: #8888aa;
+                    font-size: 12px;
+                    wrap: word-wrap;
+                }
+                Button {
+                    text: "Export Backup";
+                    height: 36px;
+                    clicked => { root.export-backup(); }
+                }
+            }
+        }
+
+        // ── Import backup ─────────────────────────────────────────
+        Rectangle {
+            background: #1e1e3a;
+            border-radius: 8px;
+
+            VerticalLayout {
+                padding: 16px;
+                spacing: 10px;
+
+                Text { text: "Import Backup"; color: #8888aa; font-size: 13px; font-weight: 600; }
+                Text {
+                    text: "Restores your database and assets from a backup ZIP. Current data will be replaced.";
+                    color: #8888aa;
+                    font-size: 12px;
+                    wrap: word-wrap;
+                }
+
+                if !confirm-import: Button {
+                    text: "Import Backup...";
+                    height: 36px;
+                    clicked => { confirm-import = true; }
+                }
+
+                if confirm-import: VerticalLayout {
+                    spacing: 8px;
+                    Text {
+                        text: "Enter backup file path and confirm:";
+                        color: #ffaa44;
+                        font-size: 12px;
+                    }
+                    import-path-edit := Rectangle {
+                        background: #252545;
+                        border-radius: 6px;
+                        height: 36px;
+                        Text {
+                            text: import-path == "" ? "Enter path to backup ZIP" : import-path;
+                            color: import-path == "" ? #8888aa : #ffffff;
+                            font-size: 12px;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                            width: 100%;
+                        }
+                        TouchArea {
+                            clicked => { import-path = "/home/user/mawaqit_backup.zip"; }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Button {
+                            text: "Confirm Import";
+                            height: 32px;
+                            clicked => {
+                                root.import-backup(import-path);
+                                confirm-import = false;
+                            }
+                        }
+                        Button {
+                            text: "Cancel";
+                            height: 32px;
+                            clicked => { confirm-import = false; }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ── Reset to defaults ─────────────────────────────────────
+        Rectangle {
+            background: #1e1e3a;
+            border-radius: 8px;
+
+            VerticalLayout {
+                padding: 16px;
+                spacing: 10px;
+
+                Text { text: "Reset to Defaults"; color: #ff6666; font-size: 13px; font-weight: 600; }
+                Text {
+                    text: "Resets all settings to factory defaults. This cannot be undone.";
+                    color: #8888aa;
+                    font-size: 12px;
+                    wrap: word-wrap;
+                }
+
+                if !confirm-reset: Button {
+                    text: "Reset to Defaults";
+                    height: 36px;
+                    clicked => { confirm-reset = true; }
+                }
+
+                if confirm-reset: HorizontalLayout {
+                    spacing: 8px;
+                    Text {
+                        text: "Are you sure? All data will be lost.";
+                        color: #ff6666;
+                        font-size: 12px;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                    Button {
+                        text: "Yes, Reset";
+                        height: 32px;
+                        clicked => {
+                            root.reset-defaults();
+                            confirm-reset = false;
+                        }
+                    }
+                    Button {
+                        text: "Cancel";
+                        height: 32px;
+                        clicked => { confirm-reset = false; }
+                    }
+                }
+            }
+        }
+    }
+}

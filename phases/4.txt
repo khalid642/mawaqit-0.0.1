@@ -1,0 +1,138 @@
+Phase 4: Widget system
+
+Read phases/4.txt fully before writing any code.
+Do not implement anything from Phase 5 or beyond.
+All files complete. No TODOs. No unimplemented!().
+cargo build --workspace and cargo test --workspace must pass.
+
+TASK 1 — Widget format
+
+File: crates/shared/src/widget.rs
+
+Widget ZIP format (.mwidget):
+  widget.toml  — manifest
+  assets/      — optional audio, image files
+
+pub struct WidgetManifest:
+  id: String (UUID v4)
+  name: String
+  widget_type: WidgetType
+  version: String ("1.0")
+  config: serde_json::Value
+  assets: Vec<String> (relative paths inside zip)
+  created_at: String (RFC3339)
+  updated_at: String (RFC3339)
+
+pub enum WidgetType:
+  Eyecare, Jamah, Tasbih, Dua, Quran, Breathing, Reminder, Blank
+
+impl WidgetManifest:
+  pub fn new(name: &str, widget_type: WidgetType, config: serde_json::Value) -> Self
+
+Add to crates/shared/Cargo.toml:
+  zip = "0.6"
+  uuid = { version = "1", features = ["v4"] }
+  toml = "0.8"
+
+TASK 2 — Widget import/export
+
+File: crates/shared/src/widget_io.rs
+
+pub fn export_widget(manifest: &WidgetManifest, asset_dir: &Path, out_path: &Path) -> anyhow::Result<()>
+  Create a ZIP at out_path.
+  Write widget.toml (TOML serialized manifest) as first entry.
+  For each asset in manifest.assets: read from asset_dir/asset, write into ZIP under assets/filename.
+
+pub fn import_widget(zip_path: &Path, extract_dir: &Path) -> anyhow::Result<WidgetManifest>
+  Open ZIP at zip_path.
+  Read and parse widget.toml -> WidgetManifest.
+  Extract all assets/ entries into extract_dir.
+  Return manifest.
+
+pub fn export_bulk(manifests: &[WidgetManifest], asset_dir: &Path, out_path: &Path) -> anyhow::Result<()>
+  Create a ZIP where each widget is stored as a nested ZIP (its .mwidget bytes) named {id}.mwidget.
+
+pub fn import_bulk(zip_path: &Path, extract_base_dir: &Path) -> anyhow::Result<Vec<WidgetManifest>>
+  Extract each .mwidget from the bulk ZIP into its own subdirectory under extract_base_dir.
+  Call import_widget on each. Return all manifests.
+
+TASK 3 — Default widget configs
+
+File: crates/shared/src/widget_defaults.rs
+
+pub fn default_eyecare_widget() -> WidgetManifest
+  config: { "interval_minutes": 20, "look_distance_meters": 6, "duration_seconds": 20 }
+
+pub fn default_jamah_widget() -> WidgetManifest
+  config: { "show_countdown": true, "show_prayer_name": true }
+
+pub fn default_tasbih_widget() -> WidgetManifest
+  config: { "dhikr_text": "سبحان الله", "target_count": 33, "current_count": 0 }
+
+pub fn default_dua_widget() -> WidgetManifest
+  config: { "arabic_text": "", "translation": "", "audio_asset": null }
+
+pub fn default_quran_widget() -> WidgetManifest
+  config: { "surah": 1, "ayah": 1, "arabic_text": "بِسْمِ اللَّهِ الرَّحْمَنِ الرَّحِيمِ", "translation": "In the name of Allah, the Entirely Merciful, the Especially Merciful.", "audio_asset": null }
+
+pub fn default_breathing_widget() -> WidgetManifest
+  config: { "inhale_seconds": 4, "hold_seconds": 4, "exhale_seconds": 4, "cycles": 3 }
+
+pub fn default_reminder_widget() -> WidgetManifest
+  config: { "title": "", "body": "", "icon": null }
+
+pub fn default_blank_widget() -> WidgetManifest
+  config: {}
+
+TASK 4 — Slint widget components
+
+File: crates/overlay/ui/widgets/eyecare.slint
+  Show "Rest your eyes" title, "Look at something 6m away" subtitle, countdown timer.
+  Properties: in property <int> seconds-remaining;
+
+File: crates/overlay/ui/widgets/jamah.slint
+  Show prayer name, Jamah time, countdown to Jamah.
+  Properties: in property <string> prayer-name; in property <string> jamah-time; in property <string> countdown;
+
+File: crates/overlay/ui/widgets/tasbih.slint
+  Show dhikr text (large, centered), current count / target count, tap anywhere to increment.
+  Properties: in property <string> dhikr-text; in property <int> count; in property <int> target; callback tapped();
+
+File: crates/overlay/ui/widgets/breathing.slint
+  Show animated circle that grows/shrinks. Text shows Inhale/Hold/Exhale phase.
+  Properties: in property <string> phase-label; in property <float> circle-scale;
+
+File: crates/overlay/ui/widgets/reminder.slint
+  Show title and body text centered.
+  Properties: in property <string> title; in property <string> body;
+
+File: crates/overlay/ui/widgets/blank.slint
+  Empty Rectangle, full size, transparent.
+
+TASK 5 — Tests
+
+File: crates/shared/src/widget_tests.rs
+
+widget_manifest_roundtrip:
+  Create a WidgetManifest, serialize to TOML, deserialize, assert equal.
+
+export_import_no_assets:
+  Create default eyecare widget. Export to temp .mwidget file. Import it back.
+  Assert manifest fields match original.
+
+export_import_with_asset:
+  Create a dua widget with one fake audio asset (write a 100-byte temp file).
+  Export. Import. Assert asset file exists in extract dir.
+
+bulk_export_import:
+  Create three default widgets. Bulk export. Bulk import into fresh temp dir.
+  Assert all three manifests returned with correct ids and types.
+
+default_widgets_all_valid:
+  Call all eight default_*_widget() functions.
+  Assert each has non-empty id, non-empty name, correct widget_type.
+
+VERIFICATION
+cargo build --workspace must succeed.
+cargo test --workspace must pass.
+When complete output exactly: Phase 4 complete. Ready for Phase 5.

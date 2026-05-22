@@ -1,0 +1,187 @@
+import { Button, CheckBox, LineEdit, ScrollView } from "std-widgets.slint";
+
+component JamahTimeRow inherits Rectangle {
+    in property <string> prayer-label;
+    in-out property <string> jamah-time: "00:00";
+    height: 52px;
+
+    HorizontalLayout {
+        padding-left: 4px;
+        spacing: 16px;
+        alignment: start;
+
+        Text {
+            text: prayer-label;
+            color: #c9a84c;
+            font-size: 14px;
+            font-weight: 600;
+            width: 80px;
+            vertical-alignment: center;
+        }
+
+        LineEdit {
+            text <=> jamah-time;
+            placeholder-text: "HH:MM";
+            width: 100px;
+        }
+    }
+}
+
+export component JamahPage inherits Rectangle {
+    background: #1a1a2e;
+
+    in-out property <string> fajr-jamah: "00:00";
+    in-out property <string> dhuhr-jamah: "00:00";
+    in-out property <string> asr-jamah: "00:00";
+    in-out property <string> maghrib-jamah: "00:00";
+    in-out property <string> isha-jamah: "00:00";
+
+    in-out property <string> overlay-widget-ids: "";
+    in-out property <int> overlay-duration: 300;
+    in-out property <bool> overlay-locked: true;
+
+    in-out property <string> autofire-chain: "";
+
+    callback save-jamah-times([string]);
+    callback save-jamah-overlay-config(string, int, bool);
+    callback save-autofire-chain(string);
+
+    ScrollView {
+        width: 100%;
+        height: 100%;
+
+        VerticalLayout {
+            padding: 24px;
+            spacing: 20px;
+            alignment: start;
+
+            Text {
+                text: "Jamah Settings";
+                color: #c9a84c;
+                font-size: 20px;
+                font-weight: 700;
+            }
+
+            // ── Jamah Times ───────────────────────────────────────
+            Rectangle {
+                background: #1e1e3a;
+                border-radius: 8px;
+
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 8px;
+
+                    Text { text: "Jamah Times"; color: #8888aa; font-size: 13px; font-weight: 600; }
+
+                    JamahTimeRow { prayer-label: "Fajr";    jamah-time <=> fajr-jamah; }
+                    JamahTimeRow { prayer-label: "Dhuhr";   jamah-time <=> dhuhr-jamah; }
+                    JamahTimeRow { prayer-label: "Asr";     jamah-time <=> asr-jamah; }
+                    JamahTimeRow { prayer-label: "Maghrib"; jamah-time <=> maghrib-jamah; }
+                    JamahTimeRow { prayer-label: "Isha";    jamah-time <=> isha-jamah; }
+
+                    Button {
+                        text: "Save Times";
+                        height: 32px;
+                        clicked => {
+                            root.save-jamah-times([fajr-jamah, dhuhr-jamah, asr-jamah, maghrib-jamah, isha-jamah]);
+                        }
+                    }
+                }
+            }
+
+            // ── Overlay Configuration ─────────────────────────────
+            Rectangle {
+                background: #1e1e3a;
+                border-radius: 8px;
+
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 10px;
+
+                    Text { text: "Overlay Configuration"; color: #8888aa; font-size: 13px; font-weight: 600; }
+
+                    VerticalLayout {
+                        spacing: 4px;
+                        Text { text: "Widget IDs (comma-separated)"; color: #8888aa; font-size: 11px; }
+                        LineEdit {
+                            text <=> overlay-widget-ids;
+                            placeholder-text: "widget-id-1, widget-id-2";
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 16px;
+                        alignment: start;
+
+                        VerticalLayout {
+                            spacing: 4px;
+                            Text { text: "Duration (seconds)"; color: #8888aa; font-size: 11px; }
+                            HorizontalLayout {
+                                spacing: 6px;
+                                Button {
+                                    text: "-";
+                                    width: 28px;
+                                    height: 28px;
+                                    clicked => { overlay-duration = overlay-duration > 10 ? overlay-duration - 10 : 10; }
+                                }
+                                Text {
+                                    text: overlay-duration;
+                                    color: #ffffff;
+                                    font-size: 13px;
+                                    width: 40px;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                                Button {
+                                    text: "+";
+                                    width: 28px;
+                                    height: 28px;
+                                    clicked => { overlay-duration = overlay-duration + 10; }
+                                }
+                            }
+                        }
+
+                        CheckBox {
+                            text: "Locked mode";
+                            checked <=> overlay-locked;
+                        }
+                    }
+
+                    Button {
+                        text: "Save Overlay Config";
+                        height: 32px;
+                        clicked => { root.save-jamah-overlay-config(overlay-widget-ids, overlay-duration, overlay-locked); }
+                    }
+                }
+            }
+
+            // ── Auto-fire Chain ───────────────────────────────────
+            Rectangle {
+                background: #1e1e3a;
+                border-radius: 8px;
+
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 10px;
+
+                    Text { text: "Auto-fire Chain"; color: #8888aa; font-size: 13px; font-weight: 600; }
+                    Text {
+                        text: "Comma-separated overlay profile IDs to fire after Jamah ends:";
+                        color: #8888aa;
+                        font-size: 11px;
+                        wrap: word-wrap;
+                    }
+                    LineEdit {
+                        text <=> autofire-chain;
+                        placeholder-text: "profile-id-1, profile-id-2";
+                    }
+                    Button {
+                        text: "Save Chain";
+                        height: 32px;
+                        clicked => { root.save-autofire-chain(autofire-chain); }
+                    }
+                }
+            }
+        }
+    }
+}

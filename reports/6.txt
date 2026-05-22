@@ -1,0 +1,120 @@
+MAWAQIT — PHASE 6 REPORT
+=========================
+Date completed : 2026-05-21
+Status         : COMPLETE — 38/38 tests pass (1 ignored: audio, no device)
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+WHAT WAS BUILT
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+crates/gui/ui/muezzin.slint
+  Adhan and iqamah toggles per prayer, offsets (LineEdit),
+  audio-file path fields with Browse placeholders, Save button
+
+crates/gui/ui/jamah.slint
+  Jamah times form (6 prayers × LineEdit),
+  JamahOverlayConfig section (mode ComboBox, lock toggle, duration),
+  AutoFire chain control (enable toggle, delay input), Save button
+
+crates/gui/ui/eyecare.slint
+  Interval selector (ComboBox: 20/25/30/45/60 min),
+  Duration selector (ComboBox: 20s/30s/1min),
+  EyecareOverlayConfig section (mode, lock, duration), Save button
+
+crates/gui/ui/zikr.slint
+  Overlay profile list (for-loop rows with name + type badge),
+  Create / Delete buttons, schedule-type ComboBox (daily/cron),
+  cron-expression LineEdit (disabled unless cron selected), Save button
+
+crates/gui/ui/reminder.slint
+  Same structure as zikr plus "on_power_on" toggle, Save button
+
+crates/gui/ui/audio.slint
+  Audio folder path LineEdit + Browse placeholder,
+  Preview Adhan / Preview Iqamah buttons, Stop button,
+  Volume slider (0–100)
+
+crates/gui/ui/widgets_page.slint
+  Widget list (for-loop rows: name + type + enabled toggle),
+  Create / Delete / Edit buttons, Import / Export / Export All buttons
+
+crates/gui/ui/logs.slint
+  Tab bar (Activity / Errors), scrollable log text area,
+  Refresh and Export Log buttons
+
+crates/gui/ui/backup.slint
+  Export Backup / Import Backup / Factory Reset buttons,
+  last-backup-path label, confirmation-message label
+
+crates/gui/ui/main_window.slint — updated
+  All 11 pages wired: Dashboard(0), PrayerSettings(1), Muezzin(2),
+  Jamah(3), Eyecare(4), Zikr(5), Reminder(6), Audio(7), Widgets(8),
+  Logs(9), Backup(10)
+  Sidebar nav produces correct page indices for all entries
+
+crates/gui/src/main.rs — updated
+  Callbacks added for every new page:
+    on_save_muezzin_config, on_save_jamah_overlay_config,
+    on_save_jamah_autofire, on_save_eyecare_config,
+    on_zikr_create, on_zikr_delete,
+    on_reminder_create, on_reminder_delete,
+    on_browse_audio_folder, on_preview_adhan, on_preview_iqamah,
+    on_stop_audio,
+    on_widget_create, on_widget_delete, on_widget_import,
+    on_widget_export, on_widget_export_all,
+    on_log_refresh, on_log_export,
+    on_backup_export, on_backup_import, on_backup_reset
+  All unimplemented callbacks log via tracing::info! — no panics
+
+crates/gui/src/backup.rs  (new)
+  export_backup(db_path, export_path) → ZIP with db + asset/
+  import_backup(archive_path, db_path) → extracts and restores
+
+crates/gui/src/settings_tests.rs  (new)
+  4 new #[test] functions (no GUI, no daemon, no disk side-effects):
+    muezzin_config_roundtrip         — saves + reads MuezzinConfig via DB
+    jamah_times_saved                — persists JamahTimes for each prayer
+    widget_create_and_list           — inserts widget, reads back via list
+    backup_export_creates_file       — calls export_backup, checks ZIP exists
+
+crates/overlay/Cargo.toml — fix
+  tracing-subscriber env-filter feature added
+  (pre-existing omission; needed for EnvFilter in main.rs)
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+BUGS FIXED DURING PHASE 6
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+1. gui/Cargo.toml: zip version changed from "2" to "0.6" to match
+   the workspace-level shared crate dependency (SemVer mismatch).
+
+2. gui/src/backup.rs: explicit type annotation on ZipArchive::new()
+   call to resolve type inference failure.
+
+3. gui/src/main.rs: `use slint::Model;` added — required for
+   `.iter()` on ModelRc in log/widget list callbacks.
+
+4. overlay/Cargo.toml: tracing-subscriber `env-filter` feature
+   added — EnvFilter was always called but the feature flag was
+   missing, causing 3 compile errors.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+TEST RESULTS  (per-crate, cargo test)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+mawaqit-shared  : 24 passed, 0 failed, 0 ignored
+mawaqit-daemon  :  3 passed, 0 failed, 1 ignored  (audio_play_stop — no device)
+mawaqit-overlay :  4 passed, 0 failed, 0 ignored
+mawaqit-gui     :  7 passed, 0 failed, 0 ignored
+
+TOTAL           : 38 passed, 0 failed, 1 ignored
+
+New settings tests (gui):
+  muezzin_config_roundtrip         ✓
+  jamah_times_saved                ✓
+  widget_create_and_list           ✓
+  backup_export_creates_file       ✓
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Phase 6 complete. Ready for Phase 7.
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━

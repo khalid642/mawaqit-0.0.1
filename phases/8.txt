@@ -1,0 +1,142 @@
+Phase 8: Polish and packaging
+
+Read phases/8.txt fully before writing any code.
+All files complete. No TODOs. No unimplemented!().
+cargo build --workspace must pass.
+
+TASK 1 — Error handling audit
+
+Review all unwrap() and expect() calls across all crates.
+Replace every unwrap()/expect() that could fire at runtime with proper ? propagation or match.
+Unwrap is only acceptable in tests and in const contexts.
+
+TASK 2 — RPM spec
+
+File: packaging/mawaqit.spec
+
+Name: mawaqit
+Version: 0.1.0
+Release: 1%{?dist}
+Summary: Islamic productivity app for i3/X11
+License: MIT
+BuildRequires: rust, cargo, sqlite-devel
+Requires: sqlite, webkit2gtk4.1
+
+%build: 
+  cargo build --release --workspace
+
+%install:
+  install -Dm755 target/release/mawaqit-daemon %{buildroot}/usr/bin/mawaqit-daemon
+  install -Dm755 target/release/mawaqit-overlay %{buildroot}/usr/bin/mawaqit-overlay
+  install -Dm755 target/release/mawaqit-gui %{buildroot}/usr/bin/mawaqit-gui
+  install -Dm644 init/mawaqit-daemon.service %{buildroot}/usr/lib/systemd/user/mawaqit-daemon.service
+  install -Dm644 packaging/mawaqit.desktop %{buildroot}/usr/share/applications/mawaqit.desktop
+
+%files: list all installed files
+
+TASK 3 — Desktop file
+
+File: packaging/mawaqit.desktop
+
+[Desktop Entry]
+Name=Mawaqit
+Comment=Islamic productivity app
+Exec=mawaqit-gui
+Icon=mawaqit
+Terminal=false
+Type=Application
+Categories=Utility;
+
+TASK 4 — Log rotation
+
+File: crates/daemon/src/log_rotation.rs
+
+pub async fn rotate_logs(db: Arc<Mutex<Database>>) -> anyhow::Result<()>
+  Delete event_log rows older than 30 days.
+  Delete error_log rows older than 90 days.
+  Run on daemon startup and then every 24 hours.
+
+TASK 5 — SQLite migrations versioning
+
+File: crates/shared/src/db/migrations.rs
+
+Add a schema_version table: id INTEGER PRIMARY KEY, version INTEGER NOT NULL, applied_at TEXT NOT NULL.
+pub fn run_versioned_migrations(conn: &rusqlite::Connection) -> anyhow::Result<()>
+  Read current version from schema_version (0 if table empty).
+  Apply only migrations newer than current version.
+  Update schema_version after each migration.
+  Migrations are numbered functions: migrate_v1, migrate_v2 etc.
+  migrate_v1 is the full initial schema from Phase 1.
+
+TASK 6 — Backup implementation
+
+File: crates/daemon/src/backup.rs
+
+pub fn export_backup(db_path: &Path, asset_dir: &Path, out_path: &Path) -> anyhow::Result<()>
+  Create a ZIP containing:
+    mawaqit.db (copy of SQLite file)
+    assets/ directory recursively
+  Write to out_path.
+
+pub fn import_backup(zip_path: &Path, db_path: &Path, asset_dir: &Path) -> anyhow::Result<()>
+  Extract ZIP.
+  Replace db_path with extracted mawaqit.db.
+  Merge extracted assets/ into asset_dir (overwrite on conflict).
+  Run versioned migrations on imported db to ensure it is up to date.
+
+TASK 7 — Flatpak manifest
+
+File: packaging/com.mawaqit.App.yml
+
+app-id: com.mawaqit.App
+runtime: org.freedesktop.Platform
+runtime-version: "23.08"
+sdk: org.freedesktop.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+command: mawaqit-gui
+finish-args:
+  - --socket=x11
+  - --socket=pulseaudio
+  - --filesystem=home
+  - --talk-name=org.freedesktop.login1
+modules:
+  - name: mawaqit
+    buildsystem: simple
+    build-commands:
+      - cargo build --release --workspace
+      - install -Dm755 target/release/mawaqit-daemon /app/bin/mawaqit-daemon
+      - install -Dm755 target/release/mawaqit-overlay /app/bin/mawaqit-overlay
+      - install -Dm755 target/release/mawaqit-gui /app/bin/mawaqit-gui
+    sources:
+      - type: dir
+        path: .
+
+TASK 8 — Final tests
+
+File: crates/shared/src/migration_tests.rs
+
+migrations_idempotent:
+  Run run_versioned_migrations twice on in-memory db. Assert no error.
+
+migrations_version_tracked:
+  Run migrations. Query schema_version. Assert version >= 1.
+
+File: crates/daemon/src/backup_tests.rs
+
+backup_export_import_roundtrip:
+  Create test db with one prayer_settings row and one widget row.
+  Export backup to temp zip.
+  Import backup to fresh temp dir.
+  Open imported db. Assert prayer_settings row and widget row exist.
+
+log_rotation_deletes_old_rows:
+  Insert event_log row with occurred_at 40 days ago.
+  Insert event_log row with occurred_at 1 day ago.
+  Run rotate_logs.
+  Assert only the recent row remains.
+
+VERIFICATION
+cargo build --workspace --release must pass.
+cargo test --workspace must pass.
+When complete output exactly: Phase 8 complete. Mawaqit is ready.

@@ -1,0 +1,25 @@
+app-id: com.mawaqit.App
+runtime: org.freedesktop.Platform
+runtime-version: "23.08"
+sdk: org.freedesktop.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+command: mawaqit-gui
+finish-args:
+  - --socket=x11
+  - --socket=pulseaudio
+  - --filesystem=home
+  - --talk-name=org.freedesktop.login1
+modules:
+  - name: mawaqit
+    buildsystem: simple
+    build-commands:
+      - cargo build --release --workspace
+      - install -Dm755 target/release/mawaqit-daemon /app/bin/mawaqit-daemon
+      - install -Dm755 target/release/mawaqit-overlay /app/bin/mawaqit-overlay
+      - install -Dm755 target/release/mawaqit-gui /app/bin/mawaqit-gui
+      - install -Dm644 init/mawaqit-daemon.service /app/share/systemd/user/mawaqit-daemon.service
+      - install -Dm644 packaging/mawaqit.desktop /app/share/applications/mawaqit.desktop
+    sources:
+      - type: dir
+        path: .

@@ -1,0 +1,44 @@
+import { VerticalBox } from "std-widgets.slint";
+
+export component TasbihWidget inherits Rectangle {
+    background: transparent;
+
+    in property <string> dhikr-text: "سبحان الله";
+    in property <int> count: 0;
+    in property <int> target: 33;
+    callback tapped();
+
+    touch := TouchArea {
+        width: 100%;
+        height: 100%;
+        clicked => { tapped(); }
+    }
+
+    VerticalBox {
+        alignment: center;
+        spacing: 24px;
+
+        Text {
+            text: dhikr-text;
+            color: white;
+            font-size: 52px;
+            font-weight: 700;
+            horizontal-alignment: center;
+        }
+
+        Text {
+            text: count + " / " + target;
+            color: #4fc3f7;
+            font-size: 36px;
+            font-weight: 700;
+            horizontal-alignment: center;
+        }
+
+        Text {
+            text: "Tap anywhere to count";
+            color: #888888;
+            font-size: 16px;
+            horizontal-alignment: center;
+        }
+    }
+}

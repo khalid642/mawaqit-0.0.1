@@ -1,0 +1,150 @@
+import { Button, CheckBox, ComboBox, LineEdit, ScrollView } from "std-widgets.slint";
+
+export component EyecarePage inherits Rectangle {
+    background: #1a1a2e;
+
+    in-out property <int> interval-minutes: 20;
+    in-out property <int> duration-seconds: 20;
+    in-out property <string> widget-ids: "";
+    in-out property <bool> locked: false;
+    in-out property <string> autofire-chain: "";
+
+    callback save-eyecare-config(int, int, string, bool);
+    callback save-autofire-chain(string);
+
+    property <[string]> interval-options: ["20", "30", "45", "60"];
+    property <[string]> duration-options: ["20", "30", "60"];
+    property <string> interval-str: interval-minutes == 20 ? "20" :
+                                    interval-minutes == 30 ? "30" :
+                                    interval-minutes == 45 ? "45" : "60";
+    property <string> duration-str: duration-seconds == 20 ? "20" :
+                                    duration-seconds == 30 ? "30" : "60";
+
+    ScrollView {
+        width: 100%;
+        height: 100%;
+
+        VerticalLayout {
+            padding: 24px;
+            spacing: 20px;
+            alignment: start;
+
+            Text {
+                text: "Eyecare Settings";
+                color: #c9a84c;
+                font-size: 20px;
+                font-weight: 700;
+            }
+
+            // ── Interval & Duration ────────────────────────────────
+            Rectangle {
+                background: #1e1e3a;
+                border-radius: 8px;
+
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 12px;
+
+                    HorizontalLayout {
+                        spacing: 32px;
+                        alignment: start;
+
+                        VerticalLayout {
+                            spacing: 6px;
+                            Text { text: "Reminder interval"; color: #8888aa; font-size: 12px; }
+                            ComboBox {
+                                model: interval-options;
+                                current-value: interval-str;
+                                width: 120px;
+                                selected(v) => {
+                                    if v == "20" { interval-minutes = 20; }
+                                    else if v == "30" { interval-minutes = 30; }
+                                    else if v == "45" { interval-minutes = 45; }
+                                    else { interval-minutes = 60; }
+                                }
+                            }
+                            Text { text: "minutes"; color: #8888aa; font-size: 11px; }
+                        }
+
+                        VerticalLayout {
+                            spacing: 6px;
+                            Text { text: "Overlay duration"; color: #8888aa; font-size: 12px; }
+                            ComboBox {
+                                model: duration-options;
+                                current-value: duration-str;
+                                width: 120px;
+                                selected(v) => {
+                                    if v == "20" { duration-seconds = 20; }
+                                    else if v == "30" { duration-seconds = 30; }
+                                    else { duration-seconds = 60; }
+                                }
+                            }
+                            Text { text: "seconds"; color: #8888aa; font-size: 11px; }
+                        }
+                    }
+                }
+            }
+
+            // ── Overlay Configuration ─────────────────────────────
+            Rectangle {
+                background: #1e1e3a;
+                border-radius: 8px;
+
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 10px;
+
+                    Text { text: "Overlay Configuration"; color: #8888aa; font-size: 13px; font-weight: 600; }
+
+                    VerticalLayout {
+                        spacing: 4px;
+                        Text { text: "Widget IDs (comma-separated)"; color: #8888aa; font-size: 11px; }
+                        LineEdit {
+                            text <=> widget-ids;
+                            placeholder-text: "widget-id-1, widget-id-2";
+                        }
+                    }
+
+                    CheckBox {
+                        text: "Locked mode";
+                        checked <=> locked;
+                    }
+
+                    Button {
+                        text: "Save Eyecare Config";
+                        height: 32px;
+                        clicked => { root.save-eyecare-config(interval-minutes, duration-seconds, widget-ids, locked); }
+                    }
+                }
+            }
+
+            // ── Auto-fire Chain ───────────────────────────────────
+            Rectangle {
+                background: #1e1e3a;
+                border-radius: 8px;
+
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 10px;
+
+                    Text { text: "Auto-fire Chain"; color: #8888aa; font-size: 13px; font-weight: 600; }
+                    Text {
+                        text: "Comma-separated overlay profile IDs to fire after eyecare ends:";
+                        color: #8888aa;
+                        font-size: 11px;
+                        wrap: word-wrap;
+                    }
+                    LineEdit {
+                        text <=> autofire-chain;
+                        placeholder-text: "profile-id-1, profile-id-2";
+                    }
+                    Button {
+                        text: "Save Chain";
+                        height: 32px;
+                        clicked => { root.save-autofire-chain(autofire-chain); }
+                    }
+                }
+            }
+        }
+    }
+}

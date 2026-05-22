@@ -1,0 +1,35 @@
+import { VerticalBox } from "std-widgets.slint";
+
+export component EyecareWidget inherits Rectangle {
+    background: transparent;
+
+    in property <int> seconds-remaining: 20;
+
+    VerticalBox {
+        alignment: center;
+        spacing: 16px;
+
+        Text {
+            text: "Rest your eyes";
+            color: white;
+            font-size: 36px;
+            font-weight: 700;
+            horizontal-alignment: center;
+        }
+
+        Text {
+            text: "Look at something 6m away";
+            color: #cccccc;
+            font-size: 20px;
+            horizontal-alignment: center;
+        }
+
+        Text {
+            text: seconds-remaining + "s";
+            color: #4fc3f7;
+            font-size: 48px;
+            font-weight: 700;
+            horizontal-alignment: center;
+        }
+    }
+}

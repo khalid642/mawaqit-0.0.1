@@ -1,0 +1,127 @@
+import { LineEdit, ComboBox, Button } from "std-widgets.slint";
+
+export component PrayerSettings inherits Rectangle {
+    in property <string> latitude: "";
+    in property <string> longitude: "";
+    in property <string> calculation-method: "MuslimWorldLeague";
+    in property <string> madhab: "Shafi";
+    in-out property <int> hijri-adjustment: 0;
+    callback save-settings(string, string, string, string, int);
+
+    background: #1a1a2e;
+
+    property <string> lat-value: latitude;
+    property <string> lng-value: longitude;
+    property <string> method-value: calculation-method;
+    property <string> madhab-value: madhab;
+
+    VerticalLayout {
+        padding: 32px;
+        spacing: 20px;
+        alignment: start;
+
+        Text {
+            text: "Prayer Settings";
+            color: #c9a84c;
+            font-size: 20px;
+            font-weight: 700;
+        }
+
+        // Latitude
+        VerticalLayout {
+            spacing: 6px;
+            Text { text: "Latitude"; color: #8888aa; font-size: 12px; }
+            LineEdit {
+                text: latitude;
+                placeholder-text: "e.g. 51.5074";
+                edited(v) => { lat-value = v; }
+            }
+        }
+
+        // Longitude
+        VerticalLayout {
+            spacing: 6px;
+            Text { text: "Longitude"; color: #8888aa; font-size: 12px; }
+            LineEdit {
+                text: longitude;
+                placeholder-text: "e.g. -0.1278";
+                edited(v) => { lng-value = v; }
+            }
+        }
+
+        // Calculation method
+        VerticalLayout {
+            spacing: 6px;
+            Text { text: "Calculation Method"; color: #8888aa; font-size: 12px; }
+            ComboBox {
+                model: [
+                    "MuslimWorldLeague", "NorthAmerica", "UmmAlQura", "Egyptian",
+                    "Karachi", "MoonsightingCommittee", "Dubai", "Kuwait", "Qatar", "Singapore"
+                ];
+                current-value: calculation-method;
+                selected(v) => { method-value = v; }
+            }
+        }
+
+        // Madhab
+        VerticalLayout {
+            spacing: 6px;
+            Text { text: "Madhab"; color: #8888aa; font-size: 12px; }
+            ComboBox {
+                model: ["Shafi", "Hanafi"];
+                current-value: madhab;
+                selected(v) => { madhab-value = v; }
+            }
+        }
+
+        // Hijri adjustment stepper
+        VerticalLayout {
+            spacing: 6px;
+            Text { text: "Hijri Adjustment"; color: #8888aa; font-size: 12px; }
+            HorizontalLayout {
+                spacing: 10px;
+                alignment: start;
+                Button {
+                    text: "−";
+                    width: 36px;
+                    clicked => {
+                        hijri-adjustment = hijri-adjustment > -3
+                            ? hijri-adjustment - 1
+                            : -3;
+                    }
+                }
+                Text {
+                    text: hijri-adjustment;
+                    color: #ffffff;
+                    font-size: 16px;
+                    vertical-alignment: center;
+                    width: 36px;
+                    horizontal-alignment: center;
+                }
+                Button {
+                    text: "+";
+                    width: 36px;
+                    clicked => {
+                        hijri-adjustment = hijri-adjustment < 3
+                            ? hijri-adjustment + 1
+                            : 3;
+                    }
+                }
+            }
+        }
+
+        // Save
+        Button {
+            text: "Save Settings";
+            clicked => {
+                root.save-settings(
+                    lat-value,
+                    lng-value,
+                    method-value,
+                    madhab-value,
+                    hijri-adjustment
+                );
+            }
+        }
+    }
+}

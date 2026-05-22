@@ -1,0 +1,153 @@
+MAWAQIT — PHASE 7 REPORT
+=========================
+Date completed : 2026-05-21
+Status         : COMPLETE — 42/42 tests pass (1 ignored: audio, no device)
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+SCOPE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Phase 7 wires up all end-to-end scheduling and overlay triggers:
+overlay dispatcher, eyecare timer, Jamah scheduler integration,
+D-Bus power monitor, custom cron scheduler, overlay widget loading,
+and the new IPC commands needed to serve profile/widget data.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+DELIVERABLES
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+crates/shared/src/types.rs — added OverlayProfileData
+  pub struct OverlayProfileData:
+    id, name: String
+    mode: OverlayMode
+    locked: bool
+    duration_seconds: u64
+    widget_ids: Vec<String>
+
+crates/shared/src/ipc.rs — two new IPC commands + two new events
+  DaemonCommand::GetOverlayProfile { profile_id: String }
+  DaemonCommand::GetWidget { id: String }
+  DaemonEvent::OverlayProfile(OverlayProfileData)
+  DaemonEvent::WidgetData(WidgetManifest)
+
+crates/daemon/src/overlay_dispatcher.rs — OverlayDispatcher
+  new(state, event_tx)
+  trigger_jamah_mode(prayer)   — looks up Jamah profile, sends OverlayTrigger, logs
+  trigger_eyecare_mode()       — looks up Eyecare profile, sends OverlayTrigger, logs
+  trigger_zikr_mode(profile_id)
+  trigger_reminder_mode(profile_id)
+  on_mode_ended(mode, profile_id) — queries schedules table for autofire entries,
+                                    triggers each chained profile in order
+
+crates/daemon/src/eyecare_timer.rs — EyecareTimer
+  run(state, dispatcher) — reads eyecare_interval_minutes from config table,
+  tokio::select! between sleep(interval) and wait_for_config_change;
+  resets timer on config update
+
+crates/daemon/src/scheduler.rs — updated Scheduler
+  run/run_day now accept Option<Arc<OverlayDispatcher>>
+  After each prayer fires, spawns task that:
+    queries jamah_times for this prayer
+    sleeps until Jamah time
+    calls dispatcher.trigger_jamah_mode(prayer)
+
+crates/daemon/src/power_monitor.rs — PowerMonitor
+  Subscribes to org.freedesktop.login1.Manager PrepareForSleep signal via zbus
+  On PrepareForSleep(false) (system resume): queries schedules for
+    trigger_type = 'on_power_on', triggers each reminder profile
+  Gracefully degrades if D-Bus system bus unavailable (warns + returns Ok)
+
+crates/daemon/src/cron_scheduler.rs — CronScheduler
+  Loads all schedules with trigger_type = 'cron_schedule' from db
+  Parses each cron expression (cron crate), finds earliest next fire time
+  tokio::select! sleep until earliest | wait_for_config_change
+  On fire: calls trigger_reminder_mode or trigger_zikr_mode per profile mode
+  Loops, rebuilding schedule list on each iteration
+
+crates/daemon/src/handler.rs — two new command handlers
+  GetOverlayProfile: reads overlay_profiles table, deserialises widget_ids JSON,
+                     maps overlay_mode string to OverlayMode enum → OverlayProfile
+  GetWidget: reads widgets table, deserialises widget_type and config_json → WidgetData
+
+crates/daemon/src/main.rs — wires all new tasks
+  Creates OverlayDispatcher, passes to Scheduler, EyecareTimer, PowerMonitor, CronScheduler
+  Five tokio::spawn tasks total (IPC, Scheduler, EyecareTimer, PowerMonitor, CronScheduler)
+
+crates/overlay/src/ipc_client.rs — OverlayIpcClient extended
+  request_profile(profile_id) → sends GetOverlayProfile, awaits OverlayProfile event
+  request_widget(id)          → sends GetWidget, awaits WidgetData event
+
+crates/overlay/src/main.rs — overlay loads widget manifests
+  After wait_for_trigger(): calls request_profile + request_widget for each widget_id
+  Falls back to trigger defaults if profile fetch fails
+  Passes real profile.mode and profile.locked to SlintOverlay
+  Auto-dismiss timer uses real profile.duration_seconds
+
+crates/daemon/src/overlay_tests.rs — 4 new tests
+  autofire_chain_fires_in_order
+  eyecare_timer_fires_on_interval
+  cron_schedule_fires
+  jamah_mode_after_prayer
+
+crates/daemon/Cargo.toml — two new deps
+  zbus = { version = "4", default-features = false, features = ["tokio"] }
+  cron = "0.12"
+  futures-util = "0.3"
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+BUG FIXES APPLIED
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+6× E0597 lifetime errors in three files (cron_scheduler, overlay_dispatcher,
+power_monitor) — rusqlite query_map result must be collected into a named
+local before the block closes, so stmt/db are not borrowed across the
+implicit temporary drop. Fixed by assigning query_map result to `let x`
+before returning it from each block.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+TEST RESULTS  (cargo test --workspace)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+42 passed (7 daemon + 7 gui + 4 overlay + 24 shared), 0 failed, 1 ignored
+
+New daemon tests:
+  autofire_chain_fires_in_order       ✓
+    Inserts profiles A + B and an autofire schedule A→B
+    Calls on_mode_ended(Zikr, "profile-a")
+    Asserts OverlayTrigger for profile-b is broadcast
+
+  eyecare_timer_fires_on_interval     ✓
+    start_paused=true; config sets interval=1min
+    advance(61s) × 2 + 20× yield_now each pass
+    Asserts ≥2 OverlayTrigger events
+
+  cron_schedule_fires                 ✓
+    start_paused=true; cron expr "0 * * * * *" (every minute)
+    advance(61s) + 20× yield_now
+    Asserts OverlayTrigger fired at least once
+
+  jamah_mode_after_prayer             ✓
+    Inserts Dhuhr jamah_time "12:27"
+    start_paused=true; advance to Dhuhr (≈12:18 UTC) + 10m30s more
+    Asserts OverlayTrigger { mode: Jamah } broadcast
+
+Retained: 3 daemon + 7 gui + 4 overlay + 24 shared — all still pass
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+KEY FILES CREATED / MODIFIED THIS PHASE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+mawaqit/crates/shared/src/types.rs         — OverlayProfileData added
+mawaqit/crates/shared/src/ipc.rs           — 2 commands + 2 events added
+mawaqit/crates/daemon/Cargo.toml           — zbus, cron, futures-util added
+mawaqit/crates/daemon/src/overlay_dispatcher.rs  — new
+mawaqit/crates/daemon/src/eyecare_timer.rs       — new
+mawaqit/crates/daemon/src/power_monitor.rs       — new
+mawaqit/crates/daemon/src/cron_scheduler.rs      — new
+mawaqit/crates/daemon/src/scheduler.rs     — Jamah integration added
+mawaqit/crates/daemon/src/handler.rs       — 2 new command handlers
+mawaqit/crates/daemon/src/main.rs          — 2 new tasks spawned
+mawaqit/crates/daemon/src/overlay_tests.rs — 4 new tests
+mawaqit/crates/overlay/src/ipc_client.rs   — request_profile/request_widget
+mawaqit/crates/overlay/src/main.rs         — widget manifest loading
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Phase 7 complete. Ready for Phase 8.
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━

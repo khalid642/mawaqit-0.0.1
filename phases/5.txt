@@ -1,0 +1,148 @@
+Phase 5: GUI — dashboard and prayer settings
+
+Read phases/5.txt fully before writing any code.
+Do not implement anything from Phase 6 or beyond.
+All files complete. No TODOs. No unimplemented!().
+cargo build --workspace must pass.
+
+TASK 1 — GUI dependencies
+
+Add to crates/gui/Cargo.toml:
+  slint = "1"
+  tokio = workspace
+  anyhow = workspace
+  tracing = "0.1"
+  tracing-subscriber = "0.3"
+
+TASK 2 — GUI IPC client
+
+File: crates/gui/src/ipc_client.rs
+
+pub struct GuiIpcClient
+impl GuiIpcClient:
+  pub async fn connect() -> anyhow::Result<Self>
+  pub async fn send_command(&mut self, cmd: DaemonCommand) -> anyhow::Result<DaemonEvent>
+  pub async fn subscribe_events(&mut self) -> anyhow::Result<tokio::sync::broadcast::Receiver<DaemonEvent>>
+
+Same length-prefixed MessagePack framing as daemon IPC server.
+Reconnect automatically on disconnect with exponential backoff (1s, 2s, 4s, max 30s).
+
+TASK 3 — App state for GUI
+
+File: crates/gui/src/app_state.rs
+
+pub struct GuiAppState:
+  prayer_times: Option<DailyPrayerTimes>
+  prayer_settings: Option<PrayerSettings>
+  hijri_date: Option<HijriDate>
+  next_prayer: Option<(Prayer, chrono::NaiveTime)>
+  connected: bool
+
+impl GuiAppState:
+  pub fn new() -> Self
+  pub fn update_prayer_times(&mut self, times: DailyPrayerTimes)
+  pub fn update_settings(&mut self, settings: PrayerSettings)
+  pub fn next_prayer_in_minutes(&self) -> Option<i64>
+
+TASK 4 — Dashboard Slint UI
+
+File: crates/gui/ui/dashboard.slint
+
+export component Dashboard inherits Rectangle {
+  in property <string> hijri-date;
+  in property <string> gregorian-date;
+  in property <string> fajr-time;
+  in property <string> sunrise-time;
+  in property <string> dhuhr-time;
+  in property <string> asr-time;
+  in property <string> maghrib-time;
+  in property <string> isha-time;
+  in property <string> next-prayer-name;
+  in property <string> next-prayer-time;
+  in property <string> next-prayer-countdown;
+  in property <bool> connected;
+
+  Show two date cards (Hijri and Gregorian) at top.
+  Show connection status indicator.
+  Show six prayer time rows (name + time) in a vertical list.
+  Highlight the next prayer row.
+  Show next prayer countdown at bottom.
+  Clean flat design. Dark background (#1a1a2e). Gold accent (#c9a84c) for prayer names.
+  White text for times. Muted gray for labels.
+}
+
+TASK 5 — Prayer settings Slint UI
+
+File: crates/gui/ui/prayer_settings.slint
+
+export component PrayerSettings inherits Rectangle {
+  in property <string> latitude;
+  in property <string> longitude;
+  in property <string> calculation-method;
+  in property <string> madhab;
+  in-out property <int> hijri-adjustment;
+  callback save-settings(string, string, string, string, int);
+
+  Show form with:
+    Latitude input (text field)
+    Longitude input (text field)
+    Calculation method dropdown (all 10 methods)
+    Madhab selector (Shafi / Hanafi)
+    Hijri adjustment stepper (-3 to +3)
+    Save button triggers save-settings callback
+}
+
+TASK 6 — Main window
+
+File: crates/gui/ui/main_window.slint
+
+export component MainWindow inherits Window {
+  title: "Mawaqit";
+  min-width: 900px;
+  min-height: 600px;
+  background: #1a1a2e;
+
+  Sidebar on left (200px wide): navigation buttons for each page.
+    Pages: Dashboard, Prayer Settings, Muezzin, Jamah, Eyecare, Zikr, Reminder, Audio, Widgets, Logs, Backup.
+    Active page button highlighted in gold (#c9a84c).
+
+  Content area on right: shows active page component.
+  Only Dashboard and PrayerSettings are wired up in this phase.
+  Other pages show a placeholder Rectangle with centered "Coming in next phase" text.
+
+  in property <int> active-page: 0;
+  callback navigate(int);
+}
+
+TASK 7 — GUI main
+
+File: crates/gui/src/main.rs
+
+Spawn tokio runtime.
+Attempt to connect GuiIpcClient (non-blocking, show disconnected state if fails).
+Request today's prayer times and config from daemon via IPC.
+Convert to Slint string properties.
+Convert today's Gregorian date and Hijri date (call shared::hijri::gregorian_to_hijri).
+Launch MainWindow Slint UI.
+On PrayerSettings save callback: send UpdatePrayerSettings command to daemon.
+Refresh prayer times every 60 seconds.
+
+TASK 8 — Tests
+
+File: crates/gui/src/tests.rs
+
+gui_app_state_next_prayer:
+  Create GuiAppState. Set prayer times for today with known values.
+  Set current time to just before Dhuhr.
+  Assert next_prayer_in_minutes returns positive value for Dhuhr.
+
+gui_app_state_connected_default_false:
+  New GuiAppState has connected = false.
+
+prayer_times_to_strings:
+  Given a DailyPrayerTimes, assert format_time(fajr) returns "HH:MM" string.
+
+VERIFICATION
+cargo build --workspace must pass.
+cargo test --workspace must pass.
+When complete output exactly: Phase 5 complete. Ready for Phase 6.

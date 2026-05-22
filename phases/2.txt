@@ -1,0 +1,157 @@
+Phase 2: Daemon core — scheduler, audio, IPC server
+
+Read phases/2.txt fully before writing any code.
+Do not implement anything from Phase 3 or beyond.
+All files must be complete. No TODOs. No unimplemented!().
+cargo build --workspace and cargo test --workspace must pass before done.
+
+TASK 1 — Daemon binary structure
+
+File: crates/daemon/src/main.rs
+Entry point. Initialise tracing subscriber. Open SQLite database at
+$XDG_DATA_HOME/mawaqit/mawaqit.db (fallback ~/.local/share/mawaqit/mawaqit.db).
+Run migrations. Spawn three tokio tasks: ipc_server, scheduler, audio_engine.
+Await all three. On SIGTERM or SIGINT shut down cleanly.
+
+Add to crates/daemon/Cargo.toml:
+  tokio = workspace
+  anyhow = workspace
+  tracing = "0.1"
+  tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+  tokio-stream = "0.1"
+  signal-hook = "0.3"
+  signal-hook-tokio = { version = "0.3", features = ["futures-v0_3"] }
+
+TASK 2 — IPC server
+
+File: crates/daemon/src/ipc.rs
+
+Unix socket path: $XDG_RUNTIME_DIR/mawaqit.sock (fallback /tmp/mawaqit.sock)
+On startup remove stale socket file if exists.
+Accept connections in a loop.
+Each connection handled in its own tokio task.
+Messages are length-prefixed MessagePack frames:
+  4 bytes big-endian u32 = payload length
+  N bytes = rmp-serde serialized IpcMessage
+Read commands, dispatch to handler, write IpcMessage response.
+Broadcast DaemonEvents to all connected clients.
+
+pub struct IpcServer
+impl IpcServer:
+  pub async fn new() -> anyhow::Result<Self>
+  pub async fn run(self, state: Arc<AppState>) -> anyhow::Result<()>
+  pub fn event_sender(&self) -> tokio::sync::broadcast::Sender<DaemonEvent>
+
+TASK 3 — App state
+
+File: crates/daemon/src/state.rs
+
+pub struct AppState:
+  db: Arc<Mutex<Database>>
+  prayer_settings: Arc<RwLock<PrayerSettings>>
+  event_tx: broadcast::Sender<DaemonEvent>
+
+impl AppState:
+  pub async fn new(db: Database, settings: PrayerSettings, event_tx: broadcast::Sender<DaemonEvent>) -> Self
+  pub async fn get_prayer_settings(&self) -> PrayerSettings
+  pub async fn update_prayer_settings(&self, settings: PrayerSettings) -> anyhow::Result<()>
+  pub async fn log_event(&self, event_type: &str, detail: Option<&str>) -> anyhow::Result<()>
+  pub async fn log_error(&self, level: &str, message: &str, context: Option<&str>) -> anyhow::Result<()>
+
+TASK 4 — Scheduler
+
+File: crates/daemon/src/scheduler.rs
+
+pub struct Scheduler
+impl Scheduler:
+  pub async fn run(state: Arc<AppState>, event_tx: broadcast::Sender<DaemonEvent>) -> anyhow::Result<()>
+
+On startup: calculate today's prayer times using current settings.
+Build a sorted list of (DateTime<Local>, Prayer) for all remaining prayers today.
+Sleep until next prayer time using tokio::time::sleep_until.
+On wake: emit DaemonEvent and log to event_log.
+After Isha recalculate for tomorrow and loop.
+If prayer settings change (watch for UpdatePrayerSettings events) recalculate immediately.
+
+TASK 5 — Audio engine
+
+File: crates/daemon/src/audio.rs
+
+Add to crates/daemon/Cargo.toml:
+  rodio = "0.17"
+
+pub struct AudioEngine
+impl AudioEngine:
+  pub fn new() -> anyhow::Result<Self>
+  pub fn play(&self, path: &str) -> anyhow::Result<()>
+  pub fn stop(&self)
+  pub fn is_playing(&self) -> bool
+
+play: open file at path, decode with rodio, play on default output device.
+stop: stop current playback immediately.
+Only one audio stream at a time. Calling play while playing stops current first.
+
+TASK 6 — Command handler
+
+File: crates/daemon/src/handler.rs
+
+pub async fn handle_command(cmd: DaemonCommand, state: Arc<AppState>, audio: Arc<Mutex<AudioEngine>>) -> DaemonEvent
+
+Handle every DaemonCommand variant:
+  GetPrayerTimes { date } -> calculate and return DaemonEvent::PrayerTimes
+  GetConfig -> return DaemonEvent::Config
+  UpdatePrayerSettings(s) -> update state and db, return Config
+  UpdateMuezzinConfig(c) -> save to db, return Ack via Config
+  UpdateJamahTime { prayer, time } -> save to db, return Config
+  PlayAudio { path } -> call audio.play, return AudioStarted
+  StopAudio -> call audio.stop, return AudioStopped
+  TriggerOverlay { profile_id } -> emit OverlayTrigger event, return Ack
+  DismissOverlay -> emit OverlayDismiss event, return Ack
+  Shutdown -> return Ack (main handles actual shutdown)
+
+TASK 7 — systemd unit file
+
+File: init/mawaqit-daemon.service
+
+[Unit]
+Description=Mawaqit Islamic productivity daemon
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=%h/.cargo/bin/mawaqit-daemon
+Restart=on-failure
+RestartSec=5
+Environment=RUST_LOG=info
+
+[Install]
+WantedBy=default.target
+
+TASK 8 — Tests
+
+File: crates/daemon/src/tests.rs
+
+scheduler_fires_correct_prayer_order:
+  Given prayer times for a fixed date, verify scheduler emits prayers in order Fajr->Dhuhr->Asr->Maghrib->Isha.
+  Use a mocked clock (manually advance time, do not use real sleep).
+
+audio_play_stop:
+  AudioEngine::new() succeeds (or returns error gracefully if no audio device in Replit).
+  If device available: play a generated sine wave temp file, assert is_playing() true, stop(), assert is_playing() false.
+  If no device: test is marked as ignored with #[ignore] and a comment explaining why.
+
+ipc_roundtrip:
+  Spawn IpcServer on a temp socket path.
+  Connect a tokio client, send GetConfig command.
+  Assert response is DaemonEvent::Config.
+  Assert message id in Ack matches sent message id.
+
+state_log_event:
+  Create AppState with in-memory SQLite.
+  Call log_event and log_error.
+  Query db directly and assert rows exist.
+
+VERIFICATION
+cargo build --workspace must succeed.
+cargo test --workspace must pass (audio test may be ignored).
+When complete output exactly: Phase 2 complete. Ready for Phase 3.

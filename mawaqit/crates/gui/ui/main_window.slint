@@ -1,0 +1,263 @@
+import { Dashboard }      from "dashboard.slint";
+import { PrayerSettings } from "prayer_settings.slint";
+import { MuezzinPage }    from "muezzin.slint";
+import { JamahPage }      from "jamah.slint";
+import { EyecarePage }    from "eyecare.slint";
+import { ZikrPage, ZikrProfile }         from "zikr.slint";
+import { ReminderPage, ReminderProfile } from "reminder.slint";
+import { AudioPage }      from "audio.slint";
+import { WidgetsPage, WidgetEntry }      from "widgets_page.slint";
+import { LogsPage, ActivityEntry, ErrorEntry } from "logs.slint";
+import { BackupPage }     from "backup.slint";
+
+export { ZikrProfile, ReminderProfile, WidgetEntry, ActivityEntry, ErrorEntry }
+
+export component MainWindow inherits Window {
+    title: "Mawaqit";
+    min-width: 900px;
+    min-height: 600px;
+    background: #1a1a2e;
+
+    // ── Navigation ────────────────────────────────────────────────
+    in property <int> active-page: 0;
+    callback navigate(int);
+
+    // ── Dashboard properties ──────────────────────────────────────
+    in property <string> hijri-date: "";
+    in property <string> gregorian-date: "";
+    in property <string> fajr-time: "--:--";
+    in property <string> sunrise-time: "--:--";
+    in property <string> dhuhr-time: "--:--";
+    in property <string> asr-time: "--:--";
+    in property <string> maghrib-time: "--:--";
+    in property <string> isha-time: "--:--";
+    in property <string> next-prayer-name: "";
+    in property <string> next-prayer-time: "";
+    in property <string> next-prayer-countdown: "";
+    in property <bool> connected: false;
+
+    // ── Prayer settings properties ────────────────────────────────
+    in property <string> latitude: "";
+    in property <string> longitude: "";
+    in property <string> calculation-method: "MuslimWorldLeague";
+    in property <string> madhab: "Shafi";
+    in-out property <int> hijri-adjustment: 0;
+    callback save-settings(string, string, string, string, int);
+
+    // ── Muezzin ───────────────────────────────────────────────────
+    callback save-muezzin(string, bool, bool, int, int, string, string);
+    callback preview-muezzin-audio(string);
+
+    // ── Jamah ─────────────────────────────────────────────────────
+    callback save-jamah-times([string]);
+    callback save-jamah-overlay-config(string, int, bool);
+    callback save-jamah-autofire(string);
+
+    // ── Eyecare ───────────────────────────────────────────────────
+    callback save-eyecare-config(int, int, string, bool);
+    callback save-eyecare-autofire(string);
+
+    // ── Zikr ─────────────────────────────────────────────────────
+    in property <[ZikrProfile]> zikr-profiles;
+    callback create-zikr-profile(string, bool, string, int, string, string);
+    callback delete-zikr-profile(string);
+
+    // ── Reminder ──────────────────────────────────────────────────
+    in property <[ReminderProfile]> reminder-profiles;
+    callback create-reminder-profile(string, bool, string, int, string, string);
+    callback delete-reminder-profile(string);
+
+    // ── Audio ─────────────────────────────────────────────────────
+    in property <[string]> audio-files;
+    callback set-audio-folder(string);
+    callback browse-folder();
+    callback preview-audio(string);
+    callback stop-audio();
+
+    // ── Widgets ───────────────────────────────────────────────────
+    in property <[WidgetEntry]> widget-list;
+    callback create-widget(string, string, string);
+    callback delete-widget(string);
+    callback export-widget(string);
+    callback import-widget(string);
+    callback export-all();
+
+    // ── Logs ─────────────────────────────────────────────────────
+    in property <[ActivityEntry]> activity-log;
+    in property <[ErrorEntry]> error-log;
+    callback clear-logs();
+    callback export-logs();
+
+    // ── Backup ───────────────────────────────────────────────────
+    in property <string> last-backup-time: "Never";
+    callback export-backup();
+    callback import-backup(string);
+    callback reset-defaults();
+
+    // ── Sidebar page names ────────────────────────────────────────
+    property <[string]> page-names: [
+        "Dashboard", "Prayer Settings", "Muezzin", "Jamah",
+        "Eyecare", "Zikr", "Reminder", "Audio",
+        "Widgets", "Logs", "Backup"
+    ];
+
+    HorizontalLayout {
+        // ── Sidebar ───────────────────────────────────────────────
+        Rectangle {
+            width: 200px;
+            background: #12122a;
+
+            VerticalLayout {
+                padding: 12px;
+                spacing: 2px;
+                alignment: start;
+
+                Text {
+                    text: "Mawaqit";
+                    color: #c9a84c;
+                    font-size: 18px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                }
+
+                for page-name[i] in page-names: Rectangle {
+                    height: 40px;
+                    background: i == active-page ? #c9a84c22 : transparent;
+                    border-radius: 6px;
+
+                    HorizontalLayout {
+                        padding-left: 12px;
+                        Rectangle {
+                            width: 3px;
+                            background: i == active-page ? #c9a84c : transparent;
+                            border-radius: 2px;
+                        }
+                        Text {
+                            text: page-name;
+                            color: i == active-page ? #c9a84c : #8888aa;
+                            font-size: 13px;
+                            font-weight: i == active-page ? 600 : 400;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    TouchArea {
+                        clicked => { root.navigate(i); }
+                    }
+                }
+            }
+        }
+
+        // ── Content area ──────────────────────────────────────────
+        Rectangle {
+            horizontal-stretch: 1;
+            background: #1a1a2e;
+
+            if active-page == 0: Dashboard {
+                width: 100%; height: 100%;
+                hijri-date: root.hijri-date;
+                gregorian-date: root.gregorian-date;
+                fajr-time: root.fajr-time;
+                sunrise-time: root.sunrise-time;
+                dhuhr-time: root.dhuhr-time;
+                asr-time: root.asr-time;
+                maghrib-time: root.maghrib-time;
+                isha-time: root.isha-time;
+                next-prayer-name: root.next-prayer-name;
+                next-prayer-time: root.next-prayer-time;
+                next-prayer-countdown: root.next-prayer-countdown;
+                connected: root.connected;
+            }
+
+            if active-page == 1: PrayerSettings {
+                width: 100%; height: 100%;
+                latitude: root.latitude;
+                longitude: root.longitude;
+                calculation-method: root.calculation-method;
+                madhab: root.madhab;
+                hijri-adjustment <=> root.hijri-adjustment;
+                save-settings(lat, lng, method, m, adj) => {
+                    root.save-settings(lat, lng, method, m, adj);
+                }
+            }
+
+            if active-page == 2: MuezzinPage {
+                width: 100%; height: 100%;
+                save-muezzin(prayer, ae, ie, ao, io, ap, ip) => {
+                    root.save-muezzin(prayer, ae, ie, ao, io, ap, ip);
+                }
+                preview-muezzin-audio(path) => { root.preview-muezzin-audio(path); }
+            }
+
+            if active-page == 3: JamahPage {
+                width: 100%; height: 100%;
+                save-jamah-times(times) => { root.save-jamah-times(times); }
+                save-jamah-overlay-config(wids, dur, lck) => {
+                    root.save-jamah-overlay-config(wids, dur, lck);
+                }
+                save-autofire-chain(ids) => { root.save-jamah-autofire(ids); }
+            }
+
+            if active-page == 4: EyecarePage {
+                width: 100%; height: 100%;
+                save-eyecare-config(intv, dur, wids, lck) => {
+                    root.save-eyecare-config(intv, dur, wids, lck);
+                }
+                save-autofire-chain(ids) => { root.save-eyecare-autofire(ids); }
+            }
+
+            if active-page == 5: ZikrPage {
+                width: 100%; height: 100%;
+                profiles: root.zikr-profiles;
+                create-zikr-profile(nm, lck, wids, dur, tt, tv) => {
+                    root.create-zikr-profile(nm, lck, wids, dur, tt, tv);
+                }
+                delete-zikr-profile(id) => { root.delete-zikr-profile(id); }
+            }
+
+            if active-page == 6: ReminderPage {
+                width: 100%; height: 100%;
+                profiles: root.reminder-profiles;
+                create-reminder-profile(nm, lck, wids, dur, tt, tv) => {
+                    root.create-reminder-profile(nm, lck, wids, dur, tt, tv);
+                }
+                delete-reminder-profile(id) => { root.delete-reminder-profile(id); }
+            }
+
+            if active-page == 7: AudioPage {
+                width: 100%; height: 100%;
+                audio-files: root.audio-files;
+                set-audio-folder(path) => { root.set-audio-folder(path); }
+                browse-folder() => { root.browse-folder(); }
+                preview-audio(path) => { root.preview-audio(path); }
+                stop-audio() => { root.stop-audio(); }
+            }
+
+            if active-page == 8: WidgetsPage {
+                width: 100%; height: 100%;
+                widget-list: root.widget-list;
+                create-widget(nm, wt, cfg) => { root.create-widget(nm, wt, cfg); }
+                delete-widget(id) => { root.delete-widget(id); }
+                export-widget(id) => { root.export-widget(id); }
+                import-widget(path) => { root.import-widget(path); }
+                export-all() => { root.export-all(); }
+            }
+
+            if active-page == 9: LogsPage {
+                width: 100%; height: 100%;
+                activity-log: root.activity-log;
+                error-log: root.error-log;
+                clear-logs() => { root.clear-logs(); }
+                export-logs() => { root.export-logs(); }
+            }
+
+            if active-page == 10: BackupPage {
+                width: 100%; height: 100%;
+                last-backup-time: root.last-backup-time;
+                export-backup() => { root.export-backup(); }
+                import-backup(path) => { root.import-backup(path); }
+                reset-defaults() => { root.reset-defaults(); }
+            }
+        }
+    }
+}

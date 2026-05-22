@@ -1,0 +1,199 @@
+import { VerticalBox, HorizontalBox } from "std-widgets.slint";
+
+component PrayerRow inherits Rectangle {
+    in property <string> name;
+    in property <string> time-str;
+    in property <bool> highlight: false;
+
+    height: 42px;
+    background: highlight ? #252550 : transparent;
+    border-radius: 6px;
+
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+
+        Text {
+            text: name;
+            color: highlight ? #c9a84c : #8888aa;
+            font-size: 14px;
+            font-weight: highlight ? 700 : 400;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+
+        Text {
+            text: time-str;
+            color: highlight ? #ffffff : #ccccdd;
+            font-size: 14px;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component Dashboard inherits Rectangle {
+    in property <string> hijri-date: "";
+    in property <string> gregorian-date: "";
+    in property <string> fajr-time: "--:--";
+    in property <string> sunrise-time: "--:--";
+    in property <string> dhuhr-time: "--:--";
+    in property <string> asr-time: "--:--";
+    in property <string> maghrib-time: "--:--";
+    in property <string> isha-time: "--:--";
+    in property <string> next-prayer-name: "";
+    in property <string> next-prayer-time: "";
+    in property <string> next-prayer-countdown: "";
+    in property <bool> connected: false;
+
+    background: #1a1a2e;
+
+    VerticalLayout {
+        padding: 24px;
+        spacing: 14px;
+
+        // ── Date row ──────────────────────────────────────────────
+        HorizontalLayout {
+            spacing: 12px;
+            height: 68px;
+
+            Rectangle {
+                horizontal-stretch: 1;
+                background: #252545;
+                border-radius: 8px;
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 4px;
+                    Text {
+                        text: "Hijri";
+                        color: #8888aa;
+                        font-size: 11px;
+                        horizontal-alignment: center;
+                    }
+                    Text {
+                        text: hijri-date;
+                        color: #c9a84c;
+                        font-size: 13px;
+                        font-weight: 600;
+                        horizontal-alignment: center;
+                    }
+                }
+            }
+
+            Rectangle {
+                horizontal-stretch: 1;
+                background: #252545;
+                border-radius: 8px;
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 4px;
+                    Text {
+                        text: "Gregorian";
+                        color: #8888aa;
+                        font-size: 11px;
+                        horizontal-alignment: center;
+                    }
+                    Text {
+                        text: gregorian-date;
+                        color: #ffffff;
+                        font-size: 13px;
+                        horizontal-alignment: center;
+                    }
+                }
+            }
+
+            Rectangle {
+                width: 110px;
+                background: #252545;
+                border-radius: 8px;
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 6px;
+                    Rectangle {
+                        width: 10px;
+                        height: 10px;
+                        border-radius: 5px;
+                        background: connected ? #4caf50 : #f44336;
+                        x: (parent.width - self.width) / 2;
+                    }
+                    Text {
+                        text: connected ? "Connected" : "Offline";
+                        color: #8888aa;
+                        font-size: 11px;
+                        horizontal-alignment: center;
+                    }
+                }
+            }
+        }
+
+        // ── Prayer times card ─────────────────────────────────────
+        Rectangle {
+            background: #252545;
+            border-radius: 8px;
+            VerticalLayout {
+                padding: 14px;
+                spacing: 2px;
+
+                Text {
+                    text: "Prayer Times";
+                    color: #8888aa;
+                    font-size: 12px;
+                }
+
+                PrayerRow {
+                    name: "Fajr";
+                    time-str: fajr-time;
+                    highlight: "Fajr" == next-prayer-name;
+                }
+                PrayerRow {
+                    name: "Sunrise";
+                    time-str: sunrise-time;
+                    highlight: false;
+                }
+                PrayerRow {
+                    name: "Dhuhr";
+                    time-str: dhuhr-time;
+                    highlight: "Dhuhr" == next-prayer-name;
+                }
+                PrayerRow {
+                    name: "Asr";
+                    time-str: asr-time;
+                    highlight: "Asr" == next-prayer-name;
+                }
+                PrayerRow {
+                    name: "Maghrib";
+                    time-str: maghrib-time;
+                    highlight: "Maghrib" == next-prayer-name;
+                }
+                PrayerRow {
+                    name: "Isha";
+                    time-str: isha-time;
+                    highlight: "Isha" == next-prayer-name;
+                }
+            }
+        }
+
+        // ── Next prayer countdown ─────────────────────────────────
+        Rectangle {
+            background: #252545;
+            border-radius: 8px;
+            height: 76px;
+            VerticalLayout {
+                alignment: center;
+                spacing: 4px;
+                Text {
+                    text: "Next: " + next-prayer-name;
+                    color: #c9a84c;
+                    font-size: 15px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                }
+                Text {
+                    text: next-prayer-time + "  ·  " + next-prayer-countdown;
+                    color: #ffffff;
+                    font-size: 13px;
+                    horizontal-alignment: center;
+                }
+            }
+        }
+    }
+}

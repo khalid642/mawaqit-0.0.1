@@ -1,0 +1,27 @@
+[package]
+name = "mawaqit-overlay"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "mawaqit-overlay"
+path = "src/main.rs"
+
+[build-dependencies]
+slint-build = "1"
+
+[dependencies]
+mawaqit-shared = { path = "../shared" }
+x11rb = { version = "0.13", features = [
+    "allow-unsafe-code", "composite", "damage", "dpms", "dri2", "dri3",
+    "glx", "present", "randr", "record", "render", "res", "screensaver",
+    "shape", "shm", "sync", "xfixes", "xinerama", "xinput", "xkb",
+    "xprint", "xselinux", "xtest", "xv", "xvmc",
+] }
+slint = { version = "1", features = ["renderer-software"] }
+image = "0.24"
+anyhow = { workspace = true }
+tokio = { workspace = true }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+rmp-serde = { workspace = true }

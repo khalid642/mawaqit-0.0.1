@@ -1,0 +1,158 @@
+MAWAQIT — PHASE 5 REPORT
+=========================
+Date completed : 2026-05-21
+Status         : COMPLETE — 34/34 tests pass (1 ignored: audio, no device in Replit)
+                 cargo build --workspace passes.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+WHAT WAS BUILT
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+crates/gui/Cargo.toml  — new deps:
+  slint = "1", tracing = "0.1", tracing-subscriber = "0.3",
+  chrono (workspace), rmp-serde (workspace)
+  build-dep: slint-build = "1"
+
+crates/gui/build.rs
+  slint_build::compile("ui/main_window.slint") — compiles all three Slint files
+
+crates/gui/src/ipc_client.rs  — GuiIpcClient
+  Fields: OwnedWriteHalf, broadcast::Sender<DaemonEvent>, socket_path: String
+  connect() — resolves socket path via XDG_RUNTIME_DIR or /tmp/mawaqit.sock,
+    splits UnixStream into (read, write), spawns background reader task,
+    returns GuiIpcClient
+  reader_task(read, event_tx) — background async task: reads length-prefixed
+    MessagePack frames from the read half; extracts DaemonEvent payloads and
+    forwards to broadcast channel; exits on read error
+  send_command(cmd) — generates monotonic message id, subscribes to broadcast
+    before writing (no dropped events), writes command; on write error calls
+    reconnect_with_backoff then retries; returns first broadcast event
+  subscribe_events() — returns broadcast::Receiver<DaemonEvent>
+  reconnect_with_backoff() — tries try_connect every wait_secs; doubles wait
+    each failure (1 → 2 → 4 → ... → max 30s)
+  write_message / (read in reader_task) — same 4-byte BE length-prefix +
+    rmp_serde MessagePack framing as daemon/overlay
+
+crates/gui/src/app_state.rs  — GuiAppState
+  Fields (all pub): prayer_times, prayer_settings, hijri_date, next_prayer,
+    connected
+  new() — all None/false
+  update_prayer_times(times) — calls update_prayer_times_at with Local::now()
+  update_prayer_times_at(times, now) — finds first prayer after `now` from
+    [Fajr, Dhuhr, Asr, Maghrib, Isha]; sets next_prayer
+  update_settings(settings) — stores PrayerSettings
+  next_prayer_in_minutes() — calls next_prayer_in_minutes_at(Local::now())
+  next_prayer_in_minutes_at(now) — computes signed_duration_since in minutes
+
+crates/gui/ui/dashboard.slint
+  PrayerRow component (internal):
+    in properties: name, time-str, highlight; height 42px
+    background: #252550 when highlighted, transparent otherwise
+    gold (#c9a84c) prayer name when highlighted, muted (#8888aa) otherwise
+  Dashboard component (exported):
+    13 in properties: hijri-date, gregorian-date, fajr-time, sunrise-time,
+      dhuhr-time, asr-time, maghrib-time, isha-time, next-prayer-name,
+      next-prayer-time, next-prayer-countdown, connected
+    Layout: background #1a1a2e, VerticalLayout with 3 sections:
+      1. Date row — Hijri card (gold), Gregorian card (white), connection dot
+         (green #4caf50 / red #f44336)
+      2. Prayer times card — PrayerRow × 6; next prayer highlighted
+      3. Next prayer countdown — "Next: <prayer>", time · countdown
+
+crates/gui/ui/prayer_settings.slint
+  PrayerSettings component (exported):
+    in properties: latitude, longitude, calculation-method, madhab
+    in-out property: hijri-adjustment (int, stepper clamped ±3)
+    callback: save-settings(string, string, string, string, int)
+    Internal tracking: lat-value, lng-value, method-value, madhab-value
+      (initialized from in-properties, updated via edited/selected callbacks)
+    Form: LineEdit × 2, ComboBox × 2 (10 calc methods; Shafi/Hanafi),
+      +/− stepper with ternary clamp, Save Button
+
+crates/gui/ui/main_window.slint
+  MainWindow component (exported, inherits Window):
+    min-width 900px, min-height 600px, background #1a1a2e
+    All Dashboard properties forwarded (13 strings + bool)
+    All PrayerSettings properties forwarded; hijri-adjustment <=> two-way
+    in property <int> active-page: 0; callback navigate(int)
+    callback save-settings forwarded from PrayerSettings → root
+    Sidebar (200px): "Mawaqit" title + for-loop over 11 page names;
+      active button highlighted with gold accent bar (#c9a84c22 background
+      + 3px gold left bar); TouchArea calls navigate(i)
+    Content area: if active-page==0 → Dashboard; if ==1 → PrayerSettings;
+      if >=2 → placeholder "Coming in next phase" text
+
+crates/gui/src/main.rs
+  slint::include_modules!() — exposes MainWindow from build.rs output
+  format_time(NaiveTime) -> String — "%H:%M" formatter (pub(crate))
+  main(): tracing_subscriber init, tokio Runtime::new()
+    block_on: try GuiIpcClient::connect();
+      if OK: fetch GetPrayerTimes + GetConfig, compute Hijri via
+        gregorian_to_hijri(today, 0), build initial GuiAppState
+      if Err: warn and use default (disconnected) state
+    MainWindow::new() + populate all Slint properties from initial_state
+    on_save_settings: parse strings → PrayerSettings, spawn tokio task to
+      send UpdatePrayerSettings to daemon via Arc<Mutex<Option<GuiIpcClient>>>
+    on_navigate: upgrade weak ref, call set_active_page(page)
+    60s refresh task: invoke_from_event_loop to update gregorian/hijri dates
+    window.run() — blocking Slint event loop
+
+crates/gui/src/tests.rs  — 3 tests (file is the mod tests body)
+  Uses crate::app_state / crate::format_time directly
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+TEST RESULTS  (cargo test --workspace)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+34 passed (3 gui + 24 shared + 4 overlay + 3 daemon), 0 failed, 1 ignored
+
+New GUI tests:
+  gui_app_state_next_prayer               ✓
+    update_prayer_times_at with known times; assert 10 min until Dhuhr
+  gui_app_state_connected_default_false   ✓
+    new GuiAppState().connected == false
+  prayer_times_to_strings                 ✓
+    format_time(fajr 05:00) == "05:00"
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+KEY DESIGN DECISIONS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Split stream for IPC — UnixStream::into_split() gives OwnedReadHalf to the
+  background reader task and OwnedWriteHalf to GuiIpcClient. No mutex needed
+  for reading; writing is single-threaded (via &mut self).
+
+subscribe-before-write in send_command — the broadcast Receiver is obtained
+  before the command is written, so the response event (which arrives
+  immediately after the write) is never dropped from the channel.
+
+Two testable helpers — update_prayer_times_at(times, now) and
+  next_prayer_in_minutes_at(now) accept an injected NaiveTime, making
+  time-sensitive tests deterministic without mocking the clock.
+
+Slint property tracking in PrayerSettings — lat-value / lng-value /
+  method-value / madhab-value are local properties initialized from in-props
+  (via binding) and updated via edited/selected callbacks (breaking the
+  binding on first user edit). The Save button reads the local values, so it
+  always sends what the user last typed/selected.
+
+gregorian_to_hijri signature — the shared function takes (NaiveDate, i32),
+  not (year, month, day). GUI passes (today, 0) for zero adjustment; the
+  caller's PrayerSettings.hijri_adjustment is applied separately by the daemon.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+KEY FILES CREATED / MODIFIED THIS PHASE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+mawaqit/crates/gui/Cargo.toml               — slint, tracing, rmp-serde (modified)
+mawaqit/crates/gui/build.rs                 — slint_build compile (new)
+mawaqit/crates/gui/ui/dashboard.slint       — new
+mawaqit/crates/gui/ui/prayer_settings.slint — new
+mawaqit/crates/gui/ui/main_window.slint     — new
+mawaqit/crates/gui/src/ipc_client.rs        — new
+mawaqit/crates/gui/src/app_state.rs         — new
+mawaqit/crates/gui/src/main.rs              — rewritten
+mawaqit/crates/gui/src/tests.rs             — new
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Phase 5 complete. Ready for Phase 6.
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━

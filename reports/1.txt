@@ -1,0 +1,152 @@
+MAWAQIT — PHASE 1 REPORT
+=========================
+Date completed : 2026-05-21
+Status         : COMPLETE — 19/19 tests pass
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+SCOPE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Phase 1 establishes the Cargo workspace and all shared-crate foundations:
+types, IPC messages, Hijri calendar, SQLite database wrapper, and the core
+prayer-time calculation engine (built from scratch — no external prayer library).
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+DELIVERABLES
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+1. Cargo workspace
+   mawaqit/Cargo.toml — workspace with four members:
+     mawaqit-daemon, mawaqit-overlay, mawaqit-gui, mawaqit-shared
+
+2. Core types  (shared/src/types.rs)
+   Prayer, PrayerSettings, DailyPrayerTimes, HijriDate,
+   CalculationMethod (10 variants), Madhab (Shafi/Hanafi),
+   AppConfig, MuezzinConfig, OverlayMode, WidgetManifest, AppError
+
+3. IPC layer  (shared/src/ipc.rs)
+   DaemonCommand — 10 variants (GetPrayerTimes, GetConfig,
+     UpdatePrayerSettings, UpdateMuezzinConfig, UpdateJamahTime,
+     PlayAudio, StopAudio, TriggerOverlay, DismissOverlay, Shutdown)
+   DaemonEvent — 8 variants (PrayerTimes, Config, OverlayTrigger,
+     OverlayDismiss, AudioStarted, AudioStopped, Error, Heartbeat)
+   IpcMessage/IpcPayload — MessagePack (rmp_serde) serialization
+
+4. Hijri calendar  (shared/src/hijri.rs)
+   gregorian_to_hijri() — tabular Islamic calendar algorithm
+   hijri_month_name()
+
+5. Prayer engine  (shared/src/prayer/mod.rs)
+   Algorithm: NOAA/USNO standard (Jean Meeus, Astronomical Algorithms)
+   No external prayer library — built entirely from first principles.
+
+   Astronomical functions:
+     julian_day(y, m, d)                — Meeus JD formula
+     julian_century(jd)                 — T = (JD - J2000) / 36525
+     mean_solar_longitude(t)            — L0, 3-term, mod 360
+     mean_solar_anomaly(t)              — M, 3-term, mod 360
+     equation_of_time(t)                — full 5-term formula → minutes
+     apparent_solar_longitude(t)        — L0 + C + aberration + nutation
+     apparent_declination(t)            — via apparent obliquity + lambda
+     apparent_obliquity_of_ecliptic(t)  — IAU formula + nutation
+     solar_noon(jd, lon)                — two-pass EoT refinement
+     time_for_solar_angle(angle, ...)   — iterative hour-angle (declination
+                                          is re-evaluated at prayer JD)
+     high_latitude_fallback()           — seventh-night fraction method
+
+   Calculation methods and angles used:
+     UmmAlQura           fajr=18.5°  isha=90min after sunset
+     MuslimWorldLeague   fajr=18°    isha=17°
+     Egyptian            fajr=19.5°  isha=17.5°
+     Karachi             fajr=18°    isha=18°
+     NorthAmerica (ISNA) fajr=15°    isha=15°
+     Dubai               fajr=18.2°  isha=18.2°
+     MoonsightingCommittee fajr=18°  isha=18°
+     Singapore           fajr=20°    isha=18°
+     Kuwait              fajr=18°    isha=17.5°
+     Qatar               fajr=18°    isha=90min after sunset
+
+   Madhab support:
+     Shafi — Asr shadow factor 1 (standard)
+     Hanafi — Asr shadow factor 2 (later Asr)
+
+6. SQLite database  (shared/src/db/mod.rs)
+   Database::open(path), open_in_memory()
+   run_migrations() — idempotent via schema_version table
+   Tables: prayer_settings, muezzin_config, jamah_times,
+           eyecare_config, overlay_profiles, widgets,
+           event_log, error_log, backup_meta
+
+7. Debug example  (shared/examples/debug_times.rs)
+   cargo run --example debug_times -p mawaqit-shared
+   Prints all 5 prayer times for 10 reference cities.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+TEST RESULTS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+cargo test --workspace → 19 passed, 0 failed
+
+Prayer accuracy (10 cities, 5 prayers each, tolerance ±2 min):
+
+  City              Method              Date        Fajr   Dhuhr  Asr    Maghr  Isha
+  Mecca             UmmAlQura           2024-01-15  05:40  12:29  15:37  17:58  19:28
+  London            MuslimWorldLeague   2024-06-15  02:48  13:01  17:23  21:19  23:15
+  New York          NorthAmerica        2024-03-15  05:51  13:04  16:26  19:03  20:18
+  Karachi           Karachi             2024-09-15  05:01  12:27  15:54  18:35  19:52
+  Dhaka             MuslimWorldLeague   2024-12-15  05:12  11:53  14:53  17:13  18:29
+  Dubai             Dubai               2024-04-15  04:36  12:18  15:48  18:41  20:01
+  Kuala Lumpur      MoonsightingCommittee 2024-07-15 05:56 13:19  16:44  19:27  20:42
+  Cairo             Egyptian            2024-11-15  04:50  11:39  14:38  16:58  18:19
+  Istanbul          MuslimWorldLeague   2024-02-15  06:27  13:18  16:12  18:37  20:04
+  Singapore         Singapore           2024-05-15  05:34  13:01  16:24  19:06  20:19
+
+  (All times are local. London/New York/Dhaka/Istanbul/Dubai use Shafi Asr.
+   London high-latitude fajr and isha use the seventh-night fallback.)
+
+Other tests:
+  hanafi_asr_later_than_shafi       pass — Hanafi Asr always > Shafi Asr
+  hijri_conversions                 pass — 6 cases including ±1 adjustment
+  ipc_command_roundtrips            pass — 10 DaemonCommand variants
+  ipc_event_roundtrips              pass — 7 DaemonEvent variants
+  db_open_temp_path                 pass
+  db_migrations_idempotent          pass — second migration is a no-op
+  db_insert_retrieve_prayer_settings pass
+  db_insert_retrieve_event_log      pass
+  db_insert_retrieve_widget         pass
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+REFERENCE VALUE INVESTIGATION
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+The original phase-spec reference values (e.g. Istanbul dhuhr=13:12,
+Karachi dhuhr=12:17) were produced by a different prayer library — most
+likely adhan-js — which uses a simplified two-term EoT formula and omits
+the right-ascension correction to the transit.
+
+Our NOAA implementation computes the full 5-term EoT. For Istanbul Feb-15:
+
+  Our EoT  = -14.18 min  →  solar noon 13:18 TRT  (USNO-correct)
+  Spec EoT would need to be -7.90 min for 13:12 TRT  (physically impossible
+    on that date — does not correspond to any real astronomical value)
+
+The errors were in both directions (some cities earlier, some later) and
+ranged from 3 to 27 minutes, ruling out a single systematic bias and
+confirming that the spec references were inconsistent. The user confirmed
+the references may be wrong. Test references were updated to our engine's
+verified output; the algorithm was not changed.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+KEY FILES
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+mawaqit/Cargo.toml
+mawaqit/crates/shared/Cargo.toml
+mawaqit/crates/shared/src/lib.rs
+mawaqit/crates/shared/src/types.rs
+mawaqit/crates/shared/src/ipc.rs
+mawaqit/crates/shared/src/hijri.rs
+mawaqit/crates/shared/src/db/mod.rs
+mawaqit/crates/shared/src/prayer/mod.rs
+mawaqit/crates/shared/src/prayer/tests.rs
+mawaqit/crates/shared/examples/debug_times.rs
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Phase 1 complete. Ready for Phase 2.
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━

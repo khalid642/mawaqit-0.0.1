@@ -1,0 +1,168 @@
+Phase 3: Overlay binary — X11 grab and Slint rendering
+
+Read phases/3.txt fully before writing any code.
+Do not implement anything from Phase 4 or beyond.
+All files must be complete. No TODOs. No unimplemented!().
+cargo build --workspace must pass before done.
+Tests run under Xvfb. If Xvfb is not available mark as ignored.
+
+TASK 1 — Dependencies
+
+Add to crates/overlay/Cargo.toml:
+  x11rb = { version = "0.13", features = ["allow-unsafe-code", "composite", "damage", "dpms", "dri2", "dri3", "glx", "present", "randr", "record", "render", "res", "screensaver", "shape", "shm", "sync", "xfixes", "xinerama", "xinput", "xkb", "xprint", "xselinux", "xtest", "xv", "xvmc"] }
+  slint = { version = "1", features = ["renderer-software"] }
+  image = "0.24"
+  anyhow = workspace
+  tokio = workspace
+  tracing = "0.1"
+  tracing-subscriber = "0.3"
+
+TASK 2 — X11 window
+
+File: crates/overlay/src/x11.rs
+
+pub struct OverlayWindow
+impl OverlayWindow:
+  pub fn new() -> anyhow::Result<Self>
+    Connect to X11 display.
+    Get screen dimensions (full screen width x height).
+    Create override-redirect borderless window (no WM decoration, no WM control).
+    Set _NET_WM_WINDOW_TYPE to _NET_WM_WINDOW_TYPE_SPLASH.
+    Map window, raise to top.
+
+  pub fn grab_input(&self) -> anyhow::Result<()>
+    GrabKeyboard on the overlay window, GrabPointer.
+    Retry up to 5 times with 100ms sleep if grab fails (another client may hold it briefly).
+    Return error if all retries fail.
+
+  pub fn ungrab_input(&self)
+    UngrabKeyboard and UngrabPointer.
+
+  pub fn screenshot_root(&self) -> anyhow::Result<image::RgbaImage>
+    Use XGetImage on the root window to capture full screen before mapping overlay.
+    Convert to RgbaImage.
+
+  pub fn dimensions(&self) -> (u32, u32)
+
+TASK 3 — Blur
+
+File: crates/overlay/src/blur.rs
+
+pub fn box_blur(img: &image::RgbaImage, radius: u32) -> image::RgbaImage
+  Implement a two-pass (horizontal then vertical) box blur.
+  radius is the blur kernel half-width.
+  Default radius for overlay background: 12.
+
+No external blur crates. Implement from scratch.
+
+TASK 4 — Slint integration
+
+File: crates/overlay/ui/overlay.slint
+
+import { VerticalBox } from "std-widgets.slint";
+
+export component OverlayRoot inherits Window {
+    background: transparent;
+    no-frame: true;
+    always-on-top: true;
+
+    in property <image> background-image;
+    in property <string> mode-label: "overlay";
+    in property <bool> locked: true;
+    callback dismiss();
+
+    Rectangle {
+        width: 100%; height: 100%;
+        Image { source: background-image; width: 100%; height: 100%; }
+        VerticalBox {
+            alignment: center;
+            Text {
+                text: mode-label;
+                color: white;
+                font-size: 24px;
+                horizontal-alignment: center;
+            }
+        }
+    }
+
+    forward-focus: key-handler;
+    key-handler := FocusScope {
+        key-released(event) => {
+            if (!locked && event.text == Key.Escape) { dismiss(); }
+            accept
+        }
+    }
+
+}
+
+File: crates/overlay/src/slint_renderer.rs
+
+pub struct SlintOverlay
+impl SlintOverlay:
+  pub fn new(bg_image: image::RgbaImage, mode: OverlayMode, locked: bool) -> anyhow::Result<Self>
+  pub fn run(self) -> anyhow::Result<()>
+    Show the Slint window, start event loop.
+    Wire dismiss callback to call ungrab and close window.
+
+TASK 5 — IPC client
+
+File: crates/overlay/src/ipc_client.rs
+
+pub struct OverlayIpcClient
+impl OverlayIpcClient:
+  pub async fn connect() -> anyhow::Result<Self>
+    Connect to $XDG_RUNTIME_DIR/mawaqit.sock
+  pub async fn wait_for_trigger(&mut self) -> anyhow::Result<OverlayTriggerPayload>
+    Read DaemonEvents from socket until OverlayTrigger received, return it.
+  pub async fn send_dismissed(&mut self) -> anyhow::Result<()>
+    Send DaemonCommand::DismissOverlay to daemon.
+
+pub struct OverlayTriggerPayload:
+  profile_id: String
+  mode: OverlayMode
+  locked: bool
+  duration_seconds: u64
+
+TASK 6 — Main
+
+File: crates/overlay/src/main.rs
+
+Flow:
+1. Connect to daemon IPC.
+2. Wait for OverlayTrigger event.
+3. Screenshot root window.
+4. Apply box blur (radius 12).
+5. Create OverlayWindow.
+6. Grab input.
+7. Launch SlintOverlay with blurred background and mode.
+8. If not locked: allow Esc to dismiss.
+9. If locked: spawn tokio task that sleeps duration_seconds then calls dismiss.
+10. On dismiss: ungrab, send DismissOverlay to daemon, exit.
+
+TASK 7 — Tests
+
+File: crates/overlay/src/tests.rs
+
+All tests that require a display must check for DISPLAY env var.
+If DISPLAY not set, mark test ignored.
+
+box_blur_preserves_dimensions:
+  Create a 100x100 RgbaImage, apply box_blur radius 5.
+  Assert output dimensions are 100x100.
+
+box_blur_darkens_white:
+  Create white 50x50 image, apply blur radius 3 with black border.
+  Assert center pixel is still near white (blur only affects edges at this radius).
+
+overlay_window_creates_without_panic:
+  Requires DISPLAY. Create OverlayWindow, assert dimensions > 0.
+  Do not grab input in this test.
+
+grab_and_ungrab:
+  Requires DISPLAY and Xvfb.
+  Create OverlayWindow, grab_input, ungrab_input, assert no error.
+
+VERIFICATION
+cargo build --workspace must succeed.
+Display-dependent tests ignored if no DISPLAY.
+When complete output exactly: Phase 3 complete. Ready for Phase 4.

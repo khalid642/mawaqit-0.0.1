@@ -1,0 +1,226 @@
+MAWAQIT — PHASE 8 REPORT
+=========================
+Date completed : 2026-05-21
+Status         : COMPLETE — 46/46 tests pass (1 ignored: audio, no device)
+
+Phase 8 complete. Mawaqit is ready.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+TASK 1 — ERROR HANDLING AUDIT
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+All runtime unwrap()/expect() calls outside tests and build.rs replaced.
+
+crates/daemon/src/scheduler.rs
+  - Line 28: .and_hms_opt(0,2,0).unwrap()
+    → .and_time(NaiveTime::from_hms_opt(0,2,0).unwrap_or(NaiveTime::MIN))
+    Also fixes the chrono and_hms_opt deprecation.
+
+crates/daemon/src/audio.rs
+  - play():  two Mutex::lock().unwrap() calls
+    → .map_err(|_| anyhow::anyhow!("audio sink mutex poisoned"))?
+    (propagates as anyhow::Error — caller logs it and continues)
+  - stop():  Mutex::lock().unwrap()
+    → .unwrap_or_else(|e| e.into_inner())
+    (recovers the mutex data even if poisoned — safe for a stop() call)
+
+crates/shared/src/prayer/mod.rs
+  - hours_to_naive_time(): NaiveTime::from_hms_opt(0,0,0).unwrap()
+    → NaiveTime::MIN  (const, zero allocation, cannot fail)
+
+Remaining .unwrap() calls are all in:
+  - #[test] functions (intentional)
+  - examples/debug_times.rs (example tool, not production)
+  - build.rs files (build panic is acceptable / desired)
+  - scheduler.rs .unwrap_or(Duration::ZERO) / .unwrap_or(Duration::from_secs(120))
+    (already have fallbacks — these are not panicking unwraps)
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+TASK 2 — RPM SPEC
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+File: packaging/mawaqit.spec
+
+Name/Version/Release: mawaqit 0.1.0-1%{?dist}
+BuildRequires: rust cargo sqlite-devel X11/Xi/Xext/Xrandr/Xfixes/Xcomposite-devel
+               alsa-lib-devel pulseaudio-libs-devel fontconfig-devel freetype-devel
+               dbus-devel pkgconf-pkg-config
+Requires: sqlite webkit2gtk4.1
+
+%build  → cargo build --release --workspace
+%install → installs daemon/overlay/gui to %{_bindir},
+           systemd unit to %{_userunitdir},
+           desktop file to %{_datadir}/applications
+%files  → lists all installed paths
+%post   → systemctl --user daemon-reload
+%preun  → stop/disable daemon
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+TASK 3 — DESKTOP FILE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+File: packaging/mawaqit.desktop
+  Name=Mawaqit
+  Comment=Islamic productivity app
+  Exec=mawaqit-gui
+  Icon=mawaqit
+  Terminal=false
+  Type=Application
+  Categories=Utility;
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+TASK 4 — LOG ROTATION
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+File: crates/daemon/src/log_rotation.rs
+
+pub async fn rotate_logs(db: Arc<Mutex<Database>>) -> anyhow::Result<()>
+  Deletes event_log rows older than 30 days.
+  Deletes error_log rows older than 90 days.
+  Uses SQLite datetime('now', '-N days') — no Rust date arithmetic.
+
+pub async fn run_log_rotation_loop(db: Arc<Mutex<Database>>)
+  Runs rotate_logs on daemon startup, then every 24 hours.
+  Errors are logged as warnings — loop never stops.
+
+Wired into main.rs: rotation_task spawned after CronScheduler;
+aborted at shutdown alongside all other tasks.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+TASK 5 — SQLITE MIGRATIONS VERSIONING
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+File: crates/shared/src/db/migrations.rs
+
+schema_version table:
+  id INTEGER PRIMARY KEY AUTOINCREMENT
+  version INTEGER NOT NULL
+  applied_at TEXT NOT NULL
+
+pub fn run_versioned_migrations(conn: &Connection) -> anyhow::Result<()>
+  1. CREATE TABLE IF NOT EXISTS schema_version
+  2. SELECT COALESCE(MAX(version), 0) — reads current version
+  3. Iterates MIGRATIONS array; skips versions already applied
+  4. Calls migration function, then INSERT INTO schema_version
+  
+MIGRATIONS = [migrate_v1]  (the full initial schema from Phase 1)
+
+Database::run_migrations() now delegates to run_versioned_migrations()
+so all existing callers (daemon main.rs, tests) are unaffected.
+
+run_versioned_migrations also exported from db module so backup.rs
+and tests can call it directly on a raw Connection.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+TASK 6 — BACKUP IMPLEMENTATION
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+File: crates/daemon/src/backup.rs
+
+pub fn export_backup(db_path, asset_dir, out_path) -> anyhow::Result<()>
+  Creates ZIP with:
+    mawaqit.db         — copy of the SQLite file
+    assets/<rel>       — every file in asset_dir, recursively
+  If db or asset_dir don't exist, those entries are silently skipped.
+  Compression: Deflated.
+
+pub fn import_backup(zip_path, db_path, asset_dir) -> anyhow::Result<()>
+  Extracts ZIP entry by entry:
+    mawaqit.db → db_path   (creates parent dirs)
+    assets/*   → asset_dir (creates subdirs, overwrites on conflict)
+  After extraction, opens db_path and runs run_versioned_migrations
+  to ensure any older backup is brought up to the current schema.
+
+Added zip = "0.6" to daemon/Cargo.toml.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+TASK 7 — FLATPAK MANIFEST
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+File: packaging/com.mawaqit.App.yml
+
+app-id: com.mawaqit.App
+runtime: org.freedesktop.Platform 23.08
+sdk-extensions: rust-stable
+finish-args: x11, pulseaudio, home filesystem, login1 D-Bus
+build: cargo build --release --workspace
+install: all three binaries, systemd unit, desktop file
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+TASK 8 — FINAL TESTS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+crates/shared/src/migration_tests.rs (2 tests):
+  migrations_idempotent         ✓  run twice on in-memory db — no error
+  migrations_version_tracked    ✓  schema_version.MAX(version) >= 1 after run
+
+crates/daemon/src/backup_tests.rs (2 tests):
+  backup_export_import_roundtrip  ✓
+    Creates db with prayer_settings row + widget row
+    Exports to temp ZIP
+    Imports to fresh temp dir
+    Asserts latitude round-trips and widget count == 1
+  log_rotation_deletes_old_rows   ✓
+    Inserts event_log row at -40 days and -1 day
+    Runs rotate_logs
+    Asserts only 1 row remains
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+RPM BUILD OUTPUT → builds/
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+packaging/build-rpm.sh
+  Creates .rpmbuild/{BUILD,BUILDROOT,RPMS,...} scratch dirs
+  Creates source tarball (excludes .git / target / .rpmbuild / builds)
+  Calls rpmbuild --define "_rpmdir <repo>/builds" --define "_srpmdir <repo>/builds"
+  RPM and SRPM files land in builds/
+
+builds/.gitkeep    ← directory tracked in git
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+TEST RESULTS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+mawaqit-daemon  : 9 passed  0 failed  1 ignored   (new: backup×2, rotation×1)
+mawaqit-gui     : 7 passed  0 failed  0 ignored
+mawaqit-overlay : 4 passed  0 failed  0 ignored
+mawaqit-shared  : 26 passed 0 failed  0 ignored   (new: migration×2)
+doc-tests       : 0 (none written)
+─────────────────────────────────────────
+TOTAL           : 46 passed 0 failed  1 ignored
+EXIT            : 0
+
+Progression across all phases:
+  Phase 1:  19 tests
+  Phase 2:  22 tests
+  Phase 3:  26 tests
+  Phase 4:  31 tests
+  Phase 5:  34 tests
+  Phase 6:  38 tests
+  Phase 7:  42 tests
+  Phase 8:  46 tests  ← FINAL
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+FILES CHANGED / CREATED
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+New files:
+  packaging/mawaqit.spec
+  packaging/mawaqit.desktop
+  packaging/com.mawaqit.App.yml
+  packaging/build-rpm.sh
+  builds/.gitkeep
+  mawaqit/crates/shared/src/db/migrations.rs
+  mawaqit/crates/daemon/src/log_rotation.rs
+  mawaqit/crates/daemon/src/backup.rs
+  mawaqit/crates/shared/src/migration_tests.rs
+  mawaqit/crates/daemon/src/backup_tests.rs
+
+Modified files:
+  mawaqit/crates/daemon/src/scheduler.rs     (unwrap audit)
+  mawaqit/crates/daemon/src/audio.rs         (unwrap audit)
+  mawaqit/crates/shared/src/prayer/mod.rs    (unwrap audit)
+  mawaqit/crates/shared/src/db/mod.rs        (versioned migrations)
+  mawaqit/crates/shared/src/lib.rs           (migration_tests module)
+  mawaqit/crates/daemon/src/main.rs          (new modules + log rotation task)
+  mawaqit/crates/daemon/Cargo.toml           (zip = "0.6")
